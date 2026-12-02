@@ -207,6 +207,44 @@ li + li {
   flex: 1 1 320px;
 }
 
+.eyebrow {
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-bottom: 4px;
+}
+
+/* What a run tells you: the page's main promise, one line each. */
+.gains {
+  font-size: var(--text-lg);
+  line-height: var(--leading-lg);
+  font-weight: 600;
+}
+
+/* The short "what it does not do" next to the download; details are below. */
+.assure {
+  padding: 8px 12px;
+  border-left: 4px solid var(--border-strong);
+  background: var(--surface-sunken);
+  border-radius: 4px;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+
+.assure a {
+  white-space: nowrap;
+}
+
+kbd {
+  font-family: inherit;
+  font-size: var(--text-sm);
+  padding: 0 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--surface-sunken);
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;
@@ -259,7 +297,16 @@ figure {
   margin: 0;
 }
 
-a.shot {
+.point h3 {
+  margin-top: 0;
+}
+
+.point.wide {
+  grid-column: 1 / -1;
+}
+
+/* A still links to its full size; a clip sits in the same frame. */
+.shot {
   display: block;
   padding: 8px;
   background: var(--surface-sunken);
@@ -267,19 +314,12 @@ a.shot {
   border-radius: 8px;
 }
 
-a.shot img {
+.shot img,
+.shot video {
   display: block;
   width: 100%;
   height: auto;
   border-radius: 4px;
-}
-
-figcaption {
-  margin-top: 8px;
-}
-
-figcaption strong {
-  display: block;
 }
 
 /* The tutorial video: 16:9 once an ID is set (the section is hidden before). */
