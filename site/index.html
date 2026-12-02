@@ -4,11 +4,11 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Jungle Lap：ジャングルのフルクリア練習アプリ</title>
-    <meta name="description" content="お手本の動画を見ても、自分のどこが違うか分からない人へ。League of Legends の練習ツールでジャングルのフルクリアをキャンプごとに計測し、お手本より何秒遅れているか、それが移動と戦闘のどちらで増えたかが分かる Windows の無料アプリです。" />
+    <meta name="description" content="フルクリアのタイムを縮めたい人へ。League of Legends の練習ツールでジャングルのフルクリアをキャンプごとに計測し、遅れたのが移動か戦闘かを示し、その場面を録画で確かめられる Windows の無料アプリです。好きなフルクリア動画をお手本にできます。" />
     <meta name="color-scheme" content="light dark" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="Jungle Lap：ジャングルのフルクリア練習アプリ" />
-    <meta property="og:description" content="お手本の動画を見ても、自分のどこが違うか分からない人へ。ジャングルのフルクリアをキャンプごとに計測し、お手本との差を移動と戦闘に分けて見せる Windows の無料アプリです。" />
+    <meta property="og:description" content="フルクリアのタイムを縮めたい人へ。ジャングルのフルクリアで遅れたのが移動か戦闘かを示し、その場面を録画で確かめられる Windows の無料アプリです。好きなフルクリア動画をお手本にできます。" />
     <meta property="og:url" content="https://kumewata.github.io/jungle-lap/" />
     <meta property="og:image" content="https://kumewata.github.io/jungle-lap/media/table.jpg" />
     <meta property="og:image:alt" content="Jungle Lap の試行の表。キャンプごとのお手本との累計差と、移動差と戦闘差が並ぶ" />
@@ -36,18 +36,18 @@
         <img src="images/icon.png" alt="" width="96" height="96" />
         <div>
           <p class="eyebrow">Jungle Lap：League of Legends のジャングル練習アプリ</p>
-          <h1 id="title">フルクリアのお手本動画を見て、<wbr>練習して、<wbr>また見て。<wbr>その繰り返しに<wbr>なっていませんか？</h1>
-          <p>お手本を何度見ても、自分のどこが違うのかは見えにくいものです。Jungle Lap は、League of Legends の練習ツールでのフルクリアをキャンプごとに計測し、自分で入れたお手本と比べます。コーチがいなくても、次の点が自分で分かります。</p>
+          <h1 id="title">フルクリアのタイムを縮めたい。<wbr>スカトルに間に合わせたい。<wbr>でも、どこで遅れているのか<wbr>分からない。</h1>
+          <p>お手本と同じルートで回しても、なぜ遅れたのかは見えにくいものです。Jungle Lap は、League of Legends の練習ツールでのフルクリアをキャンプごとに計測し、お手本と比べて次のことを見せます。</p>
           <ul class="gains">
-            <li>どのキャンプで、お手本より何秒遅れているか</li>
-            <li>その遅れが、移動と戦闘のどちらで増えたか</li>
-            <li>録画のどの場面を見直せばよいか</li>
+            <li>遅れたのは移動か、戦闘か</li>
+            <li>その場面を、アプリが録った録画ですぐ確かめられる</li>
+            <li>好きなフルクリア動画を、見ながらキーで時刻を入れてお手本にできる</li>
           </ul>
           <div class="actions">
             <a class="button primary" href="https://github.com/kumewata/jungle-lap/releases/latest/download/Jungle.Lap_x64-setup.exe">最新版をダウンロード（Windows）</a>
             <a href="#install">入れ方と動く条件</a>
           </div>
-          <p class="assure">練習ツールでだけ動き、ゲームには書き込まず、入力の自動化も試合中の指示もしません。記録と録画はその PC の中にだけ置き、外へは送りません。<a href="#privacy">しないことの詳細</a></p>
+          <p class="assure">ゲームのメモリは読まず、ゲームが公開している API（Live Client Data API）だけを使います。練習ツールでだけ動き、ゲームには書き込まず、入力の自動化も試合中の指示もしません。記録と録画はその PC の中にだけ置き、外へは送りません。<a href="#privacy">しないことの詳細</a></p>
           <p class="hint">無料で、ソースコードは MIT ライセンスで公開しています。ボタンを押すとインストーラ <code>Jungle.Lap_x64-setup.exe</code> をダウンロードします。Windows の PC で開いてください。ほかの版と変更点は <a href="https://github.com/kumewata/jungle-lap/releases">GitHub の Releases</a> にあります。</p>
         </div>
       </section>
@@ -63,18 +63,8 @@
         <p class="hint">動画は実際の練習を短く切り出したもので、音声はありません。画面に入ると流れ、下のコントロールで止めたり、全画面にしたりできます。</p>
         <div class="screens">
           <article class="point">
-            <h3>練習中に、お手本との差がその場で分かる</h3>
-            <p>練習ツールでフルクリアしている画面です。キャンプを倒すたびに、アプリの窓に、そのキャンプまでのお手本との累計差が出ます。</p>
-            <figure>
-              <div class="shot"><video data-loop="false" controls muted playsinline preload="metadata" width="1024" height="576" poster="media/play.jpg" aria-label="練習ツールでのフルクリアの画面。ゲームの上に Jungle Lap の窓があり、経過時間と、倒したキャンプの数、そのキャンプまでのお手本との累計差が出ている。">
-                <source src="media/play.mp4" type="video/mp4" />
-                <a href="media/play.mp4">フルクリアの動画を開く</a>
-              </video></div>
-            </figure>
-          </article>
-          <article class="point">
-            <h3>どこで損したか分かる</h3>
-            <p>試行の表に、キャンプごとのお手本との累計差が出ます。表の上には、累計差が一番増えた区間と、それが移動と戦闘のどちらで増えたか、次に確かめることが出ます。移動と戦闘に分けるには、お手本に殴り始めの時刻も入れます。自分の完走した試行から作ったお手本には入っています。</p>
+            <h3>どこで、なぜ遅れたか分かる</h3>
+            <p>試行の表の上に、お手本との差が一番増えた区間と、それが移動と戦闘のどちらで増えたか、次に確かめることが出ます。表には、キャンプごとのお手本との累計差が並びます。移動と戦闘に分けるには、お手本に殴り始めの時刻も入れます。自分の完走した試行から作ったお手本には入っています。</p>
             <figure>
               <div class="shot"><video controls muted playsinline preload="metadata" width="1280" height="720" poster="media/table.jpg" aria-label="試行の表。キャンプごとに撃破と殴り始めの自分とお手本の時刻、累計差、区間の増減、移動差、戦闘差が並び、上に総合差の内訳と一番損した区間が出ている。">
                 <source src="media/table.mp4" type="video/mp4" />
@@ -83,7 +73,7 @@
             </figure>
           </article>
           <article class="point">
-            <h3>どの場面で遅れたか録画で確かめられる</h3>
+            <h3>遅れた場面を録画で確かめられる</h3>
             <p>アプリが録ったゲームの画面で、試行を見直せます。表の時刻を押すと、その場面へ飛びます。殴り始め（<kbd>A</kbd>）と離脱開始（<kbd>D</kbd>）の印を打つと、移動と戦闘の分け方が正確になり、前のキャンプを離れるのが遅いのか、道すじなのかも見えます。</p>
             <figure>
               <div class="shot"><video controls muted playsinline preload="metadata" width="1280" height="720" poster="media/replay.jpg" aria-label="録画で見直す画面。上に試行の録画、その下に印を打つキーの行と、キャンプごとの表がある。">
@@ -91,6 +81,10 @@
                 <a href="media/replay.mp4">録画で見直す動画を開く</a>
               </video></div>
             </figure>
+          </article>
+          <article class="point">
+            <h3>いつも見ているフルクリア動画をお手本にできる</h3>
+            <p>お手本を作る画面に YouTube の URL を入れると、その動画がアプリの中で流れます。最初のキャンプを殴り始めた場面で <kbd>S</kbd>、キャンプを倒すたびに <kbd>K</kbd>、殴り始めで <kbd>A</kbd> を押すと、ルートの順に時刻が入ります。間違えたら <kbd>Z</kbd> で 1 つ戻せます。動画を付けたお手本は、表の時刻からその場面を再生できるので、自分の録画と並べて見比べられます。</p>
           </article>
           <article class="point">
             <h3>伸びたかどうかが分かる</h3>
@@ -103,10 +97,13 @@
             </figure>
           </article>
           <article class="point">
-            <h3>ほかの練習は記録しない</h3>
-            <p>コンボやガンクの動きなど、フルクリア以外の練習では「記録」を外します。外しているあいだは試行を保存せず、録画もしません。</p>
+            <h3>練習中も、お手本との差がその場で分かる</h3>
+            <p>練習ツールでフルクリアしている画面です。キャンプを倒すたびに、アプリの窓に、そのキャンプまでのお手本との累計差が出ます。</p>
             <figure>
-              <a class="shot" href="images/off-light.png"><img src="images/off-light.png" width="1920" height="798" loading="lazy" alt="記録オフの画面。上部の札が橙の「記録オフ」になり、その下の帯と現在の試行の場所にも記録オフと出ている。" /></a>
+              <div class="shot"><video data-loop="false" controls muted playsinline preload="metadata" width="1024" height="576" poster="media/play.jpg" aria-label="練習ツールでのフルクリアの画面。ゲームの上に Jungle Lap の窓があり、経過時間と、倒したキャンプの数、そのキャンプまでのお手本との累計差が出ている。">
+                <source src="media/play.mp4" type="video/mp4" />
+                <a href="media/play.mp4">フルクリアの動画を開く</a>
+              </video></div>
             </figure>
           </article>
         </div>
@@ -161,10 +158,17 @@
         <h2 id="privacy-title">しないことと、データの扱い</h2>
         <ul>
           <li>練習ツールのときだけ動きます。ほかのモードでは記録も録画もしません。</li>
-          <li>ゲームには書き込まず、入力も自動化しません。試合中の指示も出しません。読むのは、ゲームが自分の PC に公開する Live Client Data API の自分の数値だけです。</li>
+          <li>ゲームのメモリは読みません。ゲームの数値は、ゲームが自分の PC に公開する Live Client Data API から読みます。</li>
+          <li>ゲームには書き込まず、入力も自動化しません。試合中の指示も出しません。</li>
           <li>記録した試行、ルート、お手本、録画は、その PC の中にだけ保存し、外へは送りません。</li>
           <li>サーバーもアカウントもなく、計測したデータを送る仕組みもありません。アプリが外につなぐのは、お手本の YouTube 動画を再生するとき（埋め込みと「ブラウザで開く」）だけです。</li>
+          <li>Riot Developer Portal に製品として登録しています。</li>
         </ul>
+        <h3>ほかの練習は記録しない</h3>
+        <p>コンボやガンクの動きなど、フルクリア以外の練習では「記録」を外します。外しているあいだは試行を保存せず、録画もしません。</p>
+        <figure>
+          <a class="shot" href="images/off-light.png"><img src="images/off-light.png" width="1920" height="798" loading="lazy" alt="記録オフの画面。上部の札が橙の「記録オフ」になり、その下の帯と現在の試行の場所にも記録オフと出ている。" /></a>
+        </figure>
       </section>
     </main>
 
