@@ -3,6 +3,7 @@
 [![CI](https://github.com/kumewata/jungle-lap/actions/workflows/ci.yml/badge.svg)](https://github.com/kumewata/jungle-lap/actions/workflows/ci.yml)
 
 League of Legends のジャングルのフルクリアをキャンプごとのスプリットで計測し、お手本と比べる Windows の練習アプリ。
+使う人向けの紹介ページ（画面、入れ方、使い方）は <https://kumewata.github.io/jungle-lap/> にある。
 旧名は Jungle Clear である。
 2026-12-02 に [kumewata/lol-tools](https://github.com/kumewata/lol-tools) の `apps/jungle-clear` から、履歴ごとこのリポジトリに移した（PR 番号 `#27`〜`#67` は lol-tools の PR を指す）。
 仕様はオーナーの Claude Docs「LoLジャングル フルクリア練習アプリ 仕様」にある。
@@ -56,6 +57,13 @@ Jungle Lap を一度起動してから Jungle Clear を使っても、その記�
 2. `jungle-lap-v<版>`（例 `jungle-lap-v0.1.0`）の tag を打って push する。
 3. `CI` ワークフローが検査とビルドのあと、setup.exe を付けた draft の GitHub Release「Jungle Lap <版>」を作る。tag と `tauri.conf.json` の版が違うと失敗する。
 4. Release の説明を確かめて公開する。
+
+### 紹介ページ（オーナー向け）
+
+紹介ページは `site/` の静的な HTML と CSS で、`Pages` ワークフローが main の `site/` の変更を GitHub Pages に公開する。
+リポジトリの Settings → Pages の Source を「GitHub Actions」にしておく。
+チュートリアル動画は、`site/index.html` の `data-youtube-id=""` に YouTube の動画 ID（`watch?v=` の後ろの 11 文字）を入れると埋め込みになる。空のあいだは「準備中」と出る。
+色と文字の大きさは `src/styles.css` の冒頭のトークンを写している。トークンを変えたら `site/style.css` も合わせる。
 
 ## ステップ 1：Live Client Data API の検証
 
