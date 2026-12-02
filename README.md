@@ -62,7 +62,7 @@ Jungle Lap を一度起動してから Jungle Clear を使っても、その記�
 
 紹介ページは `site/` の静的な HTML と CSS で、`Pages` ワークフローが main の `site/` の変更を GitHub Pages に公開する。
 リポジトリの Settings → Pages の Source を「GitHub Actions」にしておく。
-チュートリアル動画は、`site/index.html` の `data-youtube-id=""` に YouTube の動画 ID（`watch?v=` の後ろの 11 文字）を入れると埋め込みになる。空のあいだは「準備中」と出る。
+チュートリアル動画は、`site/index.html` の動画の節にあるリンク `https://www.youtube.com/watch?v=` の後ろに YouTube の動画 ID（11 文字）を入れると、節とヘッダーの「動画」が出て、youtube-nocookie.com の埋め込みになる。ID が空のあいだは、節もリンクも出ない。
 色と文字の大きさは `src/styles.css` の冒頭のトークンを写している。トークンを変えたら `site/style.css` も合わせる。
 
 ## ステップ 1：Live Client Data API の検証

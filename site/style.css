@@ -1,5 +1,7 @@
 /* Role tokens and type scale copied from src/styles.css (DESIGN.md「色」「文字」).
-   Change them there first, then here. */
+   Change them there first, then here. The one exception is --link, which is
+   for this page only (the app has no links in text); it takes the --focus
+   value and means nothing else here. */
 :root {
   --surface-page: #f4f6f3;
   --surface-panel: #ffffff;
@@ -57,6 +59,11 @@
 body {
   margin: 0;
   background: var(--surface-page);
+}
+
+/* hidden wins over the display set below (the 動画 link before a video). */
+[hidden] {
+  display: none !important;
 }
 
 a {
@@ -143,7 +150,7 @@ h1 {
   font-size: var(--text-2xl);
   line-height: var(--leading-2xl);
   font-weight: 600;
-  margin: 0 0 12px;
+  margin: 0 0 8px;
 }
 
 h2 {
@@ -200,17 +207,12 @@ li + li {
   flex: 1 1 320px;
 }
 
-.lead {
-  font-size: var(--text-lg);
-  line-height: var(--leading-lg);
-}
-
 .actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 16px;
-  margin-top: 16px;
+  margin: 16px 0 8px;
 }
 
 .button {
@@ -233,27 +235,43 @@ li + li {
   color: var(--action-primary-text);
 }
 
-.button:hover {
+/* The primary button keeps its own edge on hover, as in the app. */
+.button:not(.primary):hover {
   border-color: var(--text);
 }
 
-/* Screens: one per row; each image scales down to the column. */
+/* Screens: two per row from 640 up, one below. Each sits on a sunken frame
+   so its buttons do not read as the page's own, and opens full size. */
 .screens {
   display: grid;
   gap: 24px;
   margin: 8px 0 0;
+  align-items: start;
+}
+
+@media (min-width: 640px) {
+  .screens {
+    grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+  }
 }
 
 figure {
   margin: 0;
 }
 
-figure img {
+a.shot {
+  display: block;
+  padding: 8px;
+  background: var(--surface-sunken);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+a.shot img {
   display: block;
   width: 100%;
   height: auto;
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: 4px;
 }
 
 figcaption {
@@ -264,7 +282,7 @@ figcaption strong {
   display: block;
 }
 
-/* The tutorial video: 16:9, "準備中" until an ID is set. */
+/* The tutorial video: 16:9 once an ID is set (the section is hidden before). */
 .video {
   position: relative;
   aspect-ratio: 16 / 9;
@@ -283,15 +301,13 @@ figcaption strong {
   border: 0;
 }
 
-.video .pending {
+.video .video-link {
   position: absolute;
   inset: 0;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 16px;
-  text-align: center;
-  color: var(--text-muted);
 }
 
 .warn {
