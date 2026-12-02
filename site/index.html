@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Jungle Lap：ジャングルのフルクリア練習アプリ</title>
+    <meta name="description" content="League of Legends の練習ツールでジャングルのフルクリアをキャンプごとに計測し、お手本と比べ、録画で見直す Windows の無料アプリ。" />
+    <meta name="color-scheme" content="light dark" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Jungle Lap：ジャングルのフルクリア練習アプリ" />
+    <meta property="og:description" content="League of Legends の練習ツールでジャングルのフルクリアをキャンプごとに計測し、お手本と比べ、録画で見直す Windows の無料アプリ。" />
+    <meta property="og:url" content="https://kumewata.github.io/jungle-lap/" />
+    <meta property="og:image" content="https://kumewata.github.io/jungle-lap/images/current-light.png" />
+    <meta property="og:image:alt" content="Jungle Lap の現在の試行の画面" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" type="image/png" href="images/icon.png" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+
+  <body>
+    <header class="site-header">
+      <div class="wrap">
+        <a class="brand" href="#top"><img src="images/icon.png" alt="" width="32" height="32" />Jungle Lap</a>
+        <nav class="site-nav" aria-label="ページ内">
+          <a href="#screens">画面</a>
+          <a href="#install">入れ方</a>
+          <a href="#usage">使い方</a>
+          <a href="#tutorial" data-needs-video hidden>動画</a>
+          <a href="#privacy">しないこと</a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="top" class="wrap">
+      <section class="hero" aria-labelledby="title">
+        <img src="images/icon.png" alt="" width="96" height="96" />
+        <div>
+          <h1 id="title">Jungle Lap</h1>
+          <p>League of Legends の練習ツールで、ジャングルのフルクリアをキャンプごとに計測し、自分で入れたお手本と比べ、録画で見直す Windows のアプリ。</p>
+          <p class="hint">無料で使える。ソースコードは MIT ライセンスで公開している。</p>
+          <div class="actions">
+            <a class="button primary" href="https://github.com/kumewata/jungle-lap/releases/latest">最新版の Release を開く（GitHub）</a>
+            <a href="#install">入れ方と動く条件</a>
+          </div>
+          <p class="hint">開いたページの「Assets」から <code>Jungle.Lap_&lt;版&gt;_x64-setup.exe</code> を落とす。Windows の PC で開く。</p>
+        </div>
+      </section>
+
+      <section id="screens" aria-labelledby="screens-title">
+        <h2 id="screens-title">画面</h2>
+        <p class="hint">画面例の試行とお手本は仮のデータで、録画の部分は仮の映像である。画面の色は OS のライトとダークの設定に合わせて変わる。画面例を押すと原寸で開く。</p>
+        <div class="screens">
+          <figure>
+            <a class="shot" href="images/current-light.png"><picture>
+              <source srcset="images/current-dark.png" media="(prefers-color-scheme: dark)" />
+              <img src="images/current-light.png" width="1920" height="1306" loading="lazy" alt="現在の試行の画面。上部に接続中の札と経過時間、録画中の表示があり、その下の表にキャンプごとの撃破と殴り始めの時刻、お手本の時刻、累計差が並ぶ。" />
+            </picture></a>
+            <figcaption><strong>現在の試行</strong>キャンプを倒すたびに表が埋まり、お手本との累計差と、一番損した区間、次に確かめることが出る。</figcaption>
+          </figure>
+          <figure>
+            <a class="shot" href="images/review-light.png"><picture>
+              <source srcset="images/review-dark.png" media="(prefers-color-scheme: dark)" />
+              <img src="images/review-light.png" width="1888" height="2200" loading="lazy" alt="録画で見直す画面。上に試行の録画、その下に印を打つキーの行と、時刻を押すとその場面を再生できる表がある。" />
+            </picture></a>
+            <figcaption><strong>これまでの試行と、録画での見直し</strong>アプリが録ったゲームの画面で試行を見直す。時刻を押すとその場面へ飛び、殴り始めと離脱開始の印を打つと、遅れが移動と戦闘のどちらかが分かる。</figcaption>
+          </figure>
+          <figure>
+            <a class="shot" href="images/trend-light.png"><picture>
+              <source srcset="images/trend-dark.png" media="(prefers-color-scheme: dark)" />
+              <img src="images/trend-light.png" width="1888" height="1825" loading="lazy" alt="推移の画面。直近の平均やベストのタイルと、回ごとのクリアタイムの折れ線、お手本の点線、区間ごとの変化の表がある。" />
+            </picture></a>
+            <figcaption><strong>推移</strong>完走した試行のクリアタイムを回ごとに並べ、最初と直近の平均、ベスト、お手本と比べる。区間ごとに、まだ伸ばせるところが分かる。</figcaption>
+          </figure>
+          <figure>
+            <a class="shot" href="images/off-light.png"><picture>
+              <source srcset="images/off-dark.png" media="(prefers-color-scheme: dark)" />
+              <img src="images/off-light.png" width="1920" height="798" loading="lazy" alt="記録オフの画面。上部の札が橙の「記録オフ」になり、その下の帯と現在の試行の場所にも記録オフと出ている。" />
+            </picture></a>
+            <figcaption><strong>記録オフ</strong>コンボやガンクの動きなど、フルクリア以外の練習では「記録」を外す。外しているあいだは試行を保存せず、録画もしない。</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section id="install" aria-labelledby="install-title">
+        <h2 id="install-title">入れ方</h2>
+        <h3>動く条件</h3>
+        <ul>
+          <li>Windows 10（1903 以降）か Windows 11 の 64 ビット版。</li>
+          <li>League of Legends の練習ツール。ランク戦や通常戦などほかのモードでは何も記録しない。</li>
+          <li>Windows 11 には画面の表示に使う WebView2 が入っている。入っていない PC では、インストーラが入れる（インターネットへの接続が要る）。</li>
+        </ul>
+        <h3>手順</h3>
+        <ol>
+          <li><a href="https://github.com/kumewata/jungle-lap/releases/latest">GitHub の最新の Release</a> の「Assets」から、<code>Jungle.Lap_&lt;版&gt;_x64-setup.exe</code> を落とす。</li>
+          <li>ブラウザが「一般的にダウンロードされていません」と止めたら、「…」から「保存」を選び、「保持する」を押す。</li>
+          <li>落としたファイルを実行する。</li>
+          <li>「Windows によって PC が保護されました」（Microsoft Defender SmartScreen）が出たら、「詳細情報」を押し、出てきた「実行」を押す。</li>
+          <li>インストーラの指示どおりに進める。管理者権限は要らず、自分のユーザーにだけ入る。</li>
+          <li>スタートメニューの「Jungle Lap」から起動する。</li>
+        </ol>
+        <p class="warn">SmartScreen の警告は、インストーラに署名をしていないために出る。Windows 11 の「スマート アプリ コントロール」が有効な PC では、署名のないアプリが止められて実行できないことがある。</p>
+        <p class="hint">新しい版は、新しい setup.exe を同じ手順で入れ直す（自動更新はない）。記録したデータは残る。消すときは、Windows の「設定 → アプリ → インストールされているアプリ」から Jungle Lap をアンインストールする。アンインストーラの「アプリデータを削除」にチェックすると記録したデータも消える。録画は消えない。</p>
+      </section>
+
+      <section id="usage" aria-labelledby="usage-title">
+        <h2 id="usage-title">使い方の流れ</h2>
+        <ol>
+          <li><strong>ルートを選ぶ。</strong>組み込みの「赤始動 6 キャンプ」「青始動 6 キャンプ」のほか、「ルートを作る」でキャンプを順に押して作れる。</li>
+          <li><strong>お手本を作る。</strong>お手本を作ると、お手本との差が出る（なくても記録は始まる）。各キャンプを倒したゲーム内時刻（例：1:42.3）を入れるか、YouTube の動画を見ながらキーで入れるか、自分の完走した試行から作る。</li>
+          <li><strong>練習ツールでフルクリアする。</strong>アプリはゲームが PC の中に公開する Live Client Data API を読み、撃破を検知して表を埋める。時間リセットで試行が区切られ、「これまでの試行」にたまる。</li>
+          <li><strong>録画で見直す。</strong>表の一番損した区間と「次:」の行から、確かめる場面を録画で開く。殴り始めの印（A）と離脱開始の印（D）を打つと、移動と戦闘に分けて比べられる。</li>
+          <li><strong>集計と推移で伸びを見る。</strong>苦手なキャンプとばらつくキャンプを見つけ、意識して回し、直近の回が変わったかを確かめる。</li>
+        </ol>
+        <p class="hint">詳しい使い方は、アプリの上部の「ガイド」と <a href="https://github.com/kumewata/jungle-lap#readme">README</a> にある。</p>
+      </section>
+
+      <!-- To show the video, put its YouTube ID (the 11 characters) after
+           watch?v= in the link below. While it is empty, this section and the
+           動画 link stay hidden; with it, the script embeds the video and the
+           link stays for browsers without JavaScript. -->
+      <section id="tutorial" aria-labelledby="tutorial-title" data-needs-video hidden>
+        <h2 id="tutorial-title">チュートリアル動画</h2>
+        <div class="video">
+          <a class="video-link" href="https://www.youtube.com/watch?v=">YouTube で見る</a>
+        </div>
+        <p class="hint">このページの動画は youtube-nocookie.com の埋め込みで再生する。</p>
+      </section>
+
+      <section id="privacy" aria-labelledby="privacy-title">
+        <h2 id="privacy-title">しないことと、データの扱い</h2>
+        <ul>
+          <li>練習ツールのときだけ動く。ほかのモードでは記録も録画もしない。</li>
+          <li>ゲームには書き込まず、入力も自動化しない。試合中の指示も出さない。読むのは、ゲームが自分の PC に公開する Live Client Data API の自分の数値だけである。</li>
+          <li>記録した試行、ルート、お手本、録画は、その PC の中にだけ保存し、外へは送らない。</li>
+          <li>サーバーもアカウントもなく、計測したデータを送る仕組みもない。アプリが外につなぐのは、お手本の YouTube 動画を再生するとき（埋め込みと「ブラウザで開く」）だけである。</li>
+        </ul>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap">
+        <p>
+          ライセンスは <a href="https://github.com/kumewata/jungle-lap/blob/main/LICENSE">MIT</a>。
+          ソースコードは <a href="https://github.com/kumewata/jungle-lap">GitHub の kumewata/jungle-lap</a> にある。
+          不具合や要望は <a href="https://github.com/kumewata/jungle-lap/issues">Issues</a> へ。
+        </p>
+        <p class="legal" lang="en">
+          Jungle Lap isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.
+        </p>
+        <p class="legal">
+          （訳）Jungle Lap は Riot Games が承認したものではなく、Riot Games や Riot Games の作品の制作・運営に公式に関わる人の見解や意見を表すものではない。Riot Games と関連するすべての作品は、Riot Games, Inc. の商標または登録商標である。
+        </p>
+      </div>
+    </footer>
+
+    <script>
+      // The tutorial video: an ID in the YouTube link shows the section and the
+      // 動画 link, and swaps the link for a privacy-enhanced embed.
+      for (const link of document.querySelectorAll(".video > a.video-link")) {
+        const box = link.parentElement;
+        const id = (new URL(link.href).searchParams.get("v") || "").trim();
+        if (!/^[A-Za-z0-9_-]{11}$/.test(id)) continue;
+        for (const el of document.querySelectorAll("[data-needs-video]")) el.hidden = false;
+        const frame = document.createElement("iframe");
+        frame.src = "https://www.youtube-nocookie.com/embed/" + id;
+        frame.title = "Jungle Lap のチュートリアル動画";
+        frame.loading = "lazy";
+        frame.allow = "encrypted-media; picture-in-picture; fullscreen";
+        frame.referrerPolicy = "strict-origin-when-cross-origin";
+        box.replaceChildren(frame);
+      }
+    </script>
+  </body>
+</html>
