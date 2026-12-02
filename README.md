@@ -1,18 +1,31 @@
 # Jungle Lap
 
-ジャングルのフルクリアをキャンプごとのスプリットで計測し、お手本と比べる練習アプリ。
-旧名は Jungle Clear である（ディレクトリ名 `apps/jungle-clear` とワークフロー名 `jungle-clear` は旧名のまま）。
+[![CI](https://github.com/kumewata/jungle-lap/actions/workflows/ci.yml/badge.svg)](https://github.com/kumewata/jungle-lap/actions/workflows/ci.yml)
+
+League of Legends のジャングルのフルクリアをキャンプごとのスプリットで計測し、お手本と比べる Windows の練習アプリ。
+旧名は Jungle Clear である。
+2026-12-02 に [kumewata/lol-tools](https://github.com/kumewata/lol-tools) の `apps/jungle-clear` から、履歴ごとこのリポジトリに移した（PR 番号 `#27`〜`#67` は lol-tools の PR を指す）。
 仕様はオーナーの Claude Docs「LoLジャングル フルクリア練習アプリ 仕様」にある。
 画面の作り方と、機能の PR で見る UI/UX の項目は [DESIGN.md](DESIGN.md) にある。
 
 計測するのは練習ツール（Live Client Data API の `gameData.gameMode` が `PRACTICETOOL`）のときだけである。
 ランク戦や通常戦などほかのモードでは何も記録せず（画面の録画もしない）、上部に「練習ツール以外」と出す。
 
+## データの扱い
+
+- ゲームには書き込まず、入力も自動化しない。読むのは、ゲームが自分の PC に公開する Live Client Data API（`https://127.0.0.1:2999`）の自分の数値だけである。
+- 記録した試行・ルート・お手本・録画は、その PC の中（`%APPDATA%\dev.kumewata.junglelap\` とビデオフォルダの `Jungle Lap`）にだけ保存し、外へは送らない。
+- 外につなぐのは、お手本の YouTube 動画を埋め込みで再生するときだけである。
+
+## ライセンスと Riot Games の表示
+
+MIT（[LICENSE](LICENSE)）。
+
 Jungle Lap isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.
 
-## 知人向けの入れ方（Windows）
+## 入れ方（Windows）
 
-1. GitHub の Releases から `Jungle.Lap_<版>_x64-setup.exe` を落とす。
+1. [Releases](https://github.com/kumewata/jungle-lap/releases) から `Jungle.Lap_<版>_x64-setup.exe` を落とす。
 2. 落としたファイルを実行する。インストーラに署名をしていないので、「Windows によって PC が保護されました」（Microsoft Defender SmartScreen）が出る。
 3. 「詳細情報」を押し、出てきた「実行」を押す。
 4. インストーラの指示どおりに進める。管理者権限は要らず、自分のユーザーにだけ入る。
@@ -41,7 +54,7 @@ Jungle Lap を一度起動してから Jungle Clear を使っても、その記�
 
 1. `tauri.conf.json`・`Cargo.toml`・`package.json` の `version` をそろえて上げ、main に入れる。
 2. `jungle-lap-v<版>`（例 `jungle-lap-v0.1.0`）の tag を打って push する。
-3. `jungle-clear` ワークフローが検査とビルドのあと、setup.exe を付けた draft の GitHub Release「Jungle Lap <版>」を作る。tag と `tauri.conf.json` の版が違うと失敗する。
+3. `CI` ワークフローが検査とビルドのあと、setup.exe を付けた draft の GitHub Release「Jungle Lap <版>」を作る。tag と `tauri.conf.json` の版が違うと失敗する。
 4. Release の説明を確かめて公開する。
 
 ## ステップ 1：Live Client Data API の検証
@@ -60,7 +73,7 @@ Jungle Lap を一度起動してから Jungle Clear を使っても、その記�
 
    ```sh
    # リポジトリのルートで実行する（Windows なら python、Mac なら python3）
-   python apps/jungle-clear/probe/live_client_probe.py --out probe-run1.jsonl
+   python probe/live_client_probe.py --out probe-run1.jsonl
    ```
 
    全フィールドを残したい試行では `--raw` を付ける（1 行が数 KB になる）。
@@ -95,7 +108,7 @@ Jungle Lap を一度起動してから Jungle Clear を使っても、その記�
 2. 練習ツールでゲームに入り、プローブを動かす。
 
    ```sh
-   python apps/jungle-clear/probe/live_client_probe.py --out probe-run-hp1.jsonl
+   python probe/live_client_probe.py --out probe-run-hp1.jsonl
    ```
 
 3. 予定のルートでフルクリアを 2〜3 回する。1 回ごとに時間リセットを押す。
@@ -117,13 +130,12 @@ Tauri v2 のデスクトップアプリで、Rust 側が Live Client Data API �
 
 ```sh
 mise install                # リポジトリの .mise.toml にある Node と Rust を入れる
-cd apps/jungle-clear
 pnpm install
 pnpm tauri dev              # 開発起動
 pnpm tauri build            # インストーラを作る（NSIS の setup.exe だけ）
 ```
 
-Windows のインストーラは GitHub Actions の `jungle-clear` ワークフローが作り、成果物 `jungle-lap-windows` として置く。
+Windows のインストーラは GitHub Actions の `CI` ワークフローが作り、成果物 `jungle-lap-windows` として置く。
 `jungle-lap-v*` の tag を push したときは、それを付けた draft の GitHub Release も作る（上の「リリースの作り方」）。
 Windows 11 には WebView2 が入っているので、インストーラを実行するだけで動く想定である。
 
@@ -321,7 +333,6 @@ Windows 11 には WebView2 が入っているので、インストーラを実�
 ### 検証
 
 ```sh
-cd apps/jungle-clear
 pnpm build                                        # 型検査とフロントエンドのビルド
 pnpm test                                         # スプリット表の表示のテスト（Node の test runner）
 cd src-tauri

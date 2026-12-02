@@ -9,8 +9,8 @@ health-logging version on); the tracker reads a 4-column line as no health.
 A failed poll becomes a line with a single `-`. Everything else (wall clock,
 champion, events, latency) is dropped, so no player names reach the fixture.
 
-    python apps/jungle-clear/probe/to_fixture.py probe-run1.jsonl \
-        apps/jungle-clear/src-tauri/fixtures/probe-run1.csv
+    python probe/to_fixture.py probe-run1.jsonl \
+        src-tauri/fixtures/probe-run1.csv
 """
 
 from __future__ import annotations
