@@ -26,7 +26,7 @@ Jungle Lap isn't endorsed by Riot Games and doesn't reflect the views or opinion
 
 ## 入れ方（Windows）
 
-1. [Releases](https://github.com/kumewata/jungle-lap/releases) から `Jungle.Lap_<版>_x64-setup.exe` を落とす。
+1. [最新版のインストーラ](https://github.com/kumewata/jungle-lap/releases/latest/download/Jungle.Lap_x64-setup.exe)（`Jungle.Lap_x64-setup.exe`）を落とす。ほかの版は [Releases](https://github.com/kumewata/jungle-lap/releases) にあり、名前に版が入った `Jungle.Lap_<版>_x64-setup.exe` も同じ中身である。
 2. 落としたファイルを実行する。インストーラに署名をしていないので、「Windows によって PC が保護されました」（Microsoft Defender SmartScreen）が出る。
 3. 「詳細情報」を押し、出てきた「実行」を押す。
 4. インストーラの指示どおりに進める。管理者権限は要らず、自分のユーザーにだけ入る。
@@ -55,7 +55,7 @@ Jungle Lap を一度起動してから Jungle Clear を使っても、その記�
 
 1. `tauri.conf.json`・`Cargo.toml`・`package.json` の `version` をそろえて上げ、main に入れる。
 2. `jungle-lap-v<版>`（例 `jungle-lap-v0.1.0`）の tag を打って push する。
-3. `CI` ワークフローが検査とビルドのあと、setup.exe を付けた draft の GitHub Release「Jungle Lap <版>」を作る。tag と `tauri.conf.json` の版が違うと失敗する。
+3. `CI` ワークフローが検査とビルドのあと、setup.exe を付けた draft の GitHub Release「Jungle Lap <版>」を作る。tag と `tauri.conf.json` の版が違うと失敗する。setup.exe は、版の入った `Jungle.Lap_<版>_x64-setup.exe` と、版のない `Jungle.Lap_x64-setup.exe` の 2 つの名前で付ける。紹介ページのダウンロードボタンは `releases/latest/download/Jungle.Lap_x64-setup.exe` を指すので、公開した最新の Release に版のない名前がないとボタンが 404 になる。
 4. Release の説明を確かめて公開する。
 
 ### 紹介ページ（オーナー向け）

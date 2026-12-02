@@ -108,6 +108,20 @@ jobs:
             exit 1
           fi
 
+      # The site's download button points at
+      # releases/latest/download/Jungle.Lap_x64-setup.exe, so every release also
+      # carries the installer under that versionless name. The versioned name
+      # stays for links already handed out.
+      - name: Add the installer under a fixed name
+        run: |
+          shopt -s nullglob
+          files=(release/Jungle.Lap_*_x64-setup.exe)
+          if [ "${#files[@]}" -ne 1 ]; then
+            echo "::error::expected one Jungle.Lap_<version>_x64-setup.exe, found ${#files[@]}"
+            exit 1
+          fi
+          cp "${files[0]}" release/Jungle.Lap_x64-setup.exe
+
       - name: Draft GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
