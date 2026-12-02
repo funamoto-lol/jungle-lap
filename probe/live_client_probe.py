@@ -8,7 +8,7 @@ candidate for when a camp started hitting back.
 
 Standard library only, so it runs with any Python 3.10+:
 
-    python apps/jungle-clear/probe/live_client_probe.py --out probe.jsonl
+    python probe/live_client_probe.py --out probe.jsonl
 """
 
 from __future__ import annotations

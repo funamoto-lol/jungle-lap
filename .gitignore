@@ -22,3 +22,8 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# probe logs (probe/live_client_probe.py)
+probe-run*.jsonl
+live_client_probe.jsonl
+__pycache__/
