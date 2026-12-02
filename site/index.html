@@ -35,8 +35,8 @@
       <section class="hero" aria-labelledby="title">
         <img src="images/icon.png" alt="" width="96" height="96" />
         <div>
-          <p class="eyebrow">Jungle Lap：ジャングルのフルクリア練習アプリ</p>
-          <h1 id="title">お手本の動画を見て、練習して、また見て。その繰り返しになっていませんか？</h1>
+          <p class="eyebrow">Jungle Lap：League of Legends のジャングル練習アプリ</p>
+          <h1 id="title">フルクリアのお手本動画を見て、<wbr>練習して、<wbr>また見て。<wbr>その繰り返しに<wbr>なっていませんか？</h1>
           <p>お手本を何度見ても、自分のどこが違うのかは見えにくいものです。Jungle Lap は、League of Legends の練習ツールでのフルクリアをキャンプごとに計測し、自分で入れたお手本と比べます。コーチがいなくても、次の点が自分で分かります。</p>
           <ul class="gains">
             <li>どのキャンプで、お手本より何秒遅れているか</li>
@@ -47,25 +47,26 @@
             <a class="button primary" href="https://github.com/kumewata/jungle-lap/releases/latest/download/Jungle.Lap_x64-setup.exe">最新版をダウンロード（Windows）</a>
             <a href="#install">入れ方と動く条件</a>
           </div>
-          <p class="assure">ゲームには書き込まず、操作も自動化しません。記録と録画はその PC の中にだけ置き、外へは送りません。<a href="#privacy">しないことの詳細</a></p>
-          <p class="hint">無料で、ソースコードは MIT ライセンスで公開しています。ボタンを押すとインストーラ <code>Jungle.Lap_x64-setup.exe</code> が落ちます。Windows の PC で開いてください。ほかの版と変更点は <a href="https://github.com/kumewata/jungle-lap/releases">GitHub の Releases</a> にあります。</p>
+          <p class="assure">練習ツールでだけ動き、ゲームには書き込まず、入力の自動化も試合中の指示もしません。記録と録画はその PC の中にだけ置き、外へは送りません。<a href="#privacy">しないことの詳細</a></p>
+          <p class="hint">無料で、ソースコードは MIT ライセンスで公開しています。ボタンを押すとインストーラ <code>Jungle.Lap_x64-setup.exe</code> をダウンロードします。Windows の PC で開いてください。ほかの版と変更点は <a href="https://github.com/kumewata/jungle-lap/releases">GitHub の Releases</a> にあります。</p>
         </div>
       </section>
 
-      <!-- Clips: real play, cut from the tutorial footage. Each video starts
-           with controls and its poster (the still that shows when the clip
-           cannot load, and what reduced motion sees); the script below turns
-           controls off and plays it. data-loop="false" stops on the last
-           frame for a clip whose end does not run back into its start. -->
+      <!-- Clips: real play, cut from the tutorial footage. Each video keeps
+           its controls (to stop it, replay it, or open it full screen) and its
+           poster (the still that shows when the clip cannot load, and what
+           reduced motion sees); the script below plays it once it is mostly
+           on screen. data-loop="false" stops on the last frame for a clip
+           whose end does not run back into its start. -->
       <section id="screens" aria-labelledby="screens-title">
         <h2 id="screens-title">使うと分かること</h2>
-        <p class="hint">動画は実際の練習を短く切り出したもので、音声はありません。</p>
+        <p class="hint">動画は実際の練習を短く切り出したもので、音声はありません。画面に入ると流れ、下のコントロールで止めたり、全画面にしたりできます。</p>
         <div class="screens">
-          <article class="point wide">
-            <h3>フルクリアしながら差が出る</h3>
+          <article class="point">
+            <h3>練習中に、お手本との差がその場で分かる</h3>
             <p>練習ツールでフルクリアしている画面です。キャンプを倒すたびに、アプリの窓に、そのキャンプまでのお手本との累計差が出ます。</p>
             <figure>
-              <div class="shot"><video data-loop="false" controls muted playsinline preload="metadata" width="1280" height="720" poster="media/play.jpg" aria-label="練習ツールでのフルクリアの画面。ゲームの上に Jungle Lap の窓があり、経過時間と、倒したキャンプの数、そのキャンプまでのお手本との累計差が出ている。">
+              <div class="shot"><video data-loop="false" controls muted playsinline preload="metadata" width="1024" height="576" poster="media/play.jpg" aria-label="練習ツールでのフルクリアの画面。ゲームの上に Jungle Lap の窓があり、経過時間と、倒したキャンプの数、そのキャンプまでのお手本との累計差が出ている。">
                 <source src="media/play.mp4" type="video/mp4" />
                 <a href="media/play.mp4">フルクリアの動画を開く</a>
               </video></div>
@@ -73,7 +74,7 @@
           </article>
           <article class="point">
             <h3>どこで損したか分かる</h3>
-            <p>試行の表に、キャンプごとのお手本との累計差が出ます。表の上には、累計差が一番増えた区間と、それが移動と戦闘のどちらで増えたか、次に確かめることが出ます。</p>
+            <p>試行の表に、キャンプごとのお手本との累計差が出ます。表の上には、累計差が一番増えた区間と、それが移動と戦闘のどちらで増えたか、次に確かめることが出ます。移動と戦闘に分けるには、お手本に殴り始めの時刻も入れます。自分の完走した試行から作ったお手本には入っています。</p>
             <figure>
               <div class="shot"><video controls muted playsinline preload="metadata" width="1280" height="720" poster="media/table.jpg" aria-label="試行の表。キャンプごとに撃破と殴り始めの自分とお手本の時刻、累計差、区間の増減、移動差、戦闘差が並び、上に総合差の内訳と一番損した区間が出ている。">
                 <source src="media/table.mp4" type="video/mp4" />
@@ -82,7 +83,7 @@
             </figure>
           </article>
           <article class="point">
-            <h3>なぜ遅れたか録画で分かる</h3>
+            <h3>どの場面で遅れたか録画で確かめられる</h3>
             <p>アプリが録ったゲームの画面で、試行を見直せます。表の時刻を押すと、その場面へ飛びます。殴り始め（<kbd>A</kbd>）と離脱開始（<kbd>D</kbd>）の印を打つと、移動と戦闘の分け方が正確になり、前のキャンプを離れるのが遅いのか、道すじなのかも見えます。</p>
             <figure>
               <div class="shot"><video controls muted playsinline preload="metadata" width="1280" height="720" poster="media/replay.jpg" aria-label="録画で見直す画面。上に試行の録画、その下に印を打つキーの行と、キャンプごとの表がある。">
@@ -92,7 +93,7 @@
             </figure>
           </article>
           <article class="point">
-            <h3>上達が見える</h3>
+            <h3>伸びたかどうかが分かる</h3>
             <p>完走した試行のクリアタイムを回ごとに並べ、最初と直近の平均、ベスト、お手本と比べます。区間ごとの表で、速くなった区間と、まだお手本との差が大きい区間が分かります。</p>
             <figure>
               <div class="shot"><video controls muted playsinline preload="metadata" width="1280" height="720" poster="media/trend.jpg" aria-label="推移の画面。直近の平均やベストのタイルと、回ごとのクリアタイムの折れ線、お手本の点線、区間ごとの変化の表がある。">
@@ -103,12 +104,9 @@
           </article>
           <article class="point">
             <h3>ほかの練習は記録しない</h3>
-            <p>コンボやガンクの動きなど、フルクリア以外の練習では「記録」を外します。外しているあいだは試行を保存せず、録画もしません。この画面例だけは仮のデータで、押すと原寸で開きます。</p>
+            <p>コンボやガンクの動きなど、フルクリア以外の練習では「記録」を外します。外しているあいだは試行を保存せず、録画もしません。</p>
             <figure>
-              <a class="shot" href="images/off-light.png"><picture>
-                <source srcset="images/off-dark.png" media="(prefers-color-scheme: dark)" />
-                <img src="images/off-light.png" width="1920" height="798" loading="lazy" alt="記録オフの画面。上部の札が橙の「記録オフ」になり、その下の帯と現在の試行の場所にも記録オフと出ている。" />
-              </picture></a>
+              <a class="shot" href="images/off-light.png"><img src="images/off-light.png" width="1920" height="798" loading="lazy" alt="記録オフの画面。上部の札が橙の「記録オフ」になり、その下の帯と現在の試行の場所にも記録オフと出ている。" /></a>
             </figure>
           </article>
         </div>
@@ -124,9 +122,9 @@
         </ul>
         <h3>手順</h3>
         <ol>
-          <li><a href="https://github.com/kumewata/jungle-lap/releases/latest/download/Jungle.Lap_x64-setup.exe">最新版のインストーラ</a>（<code>Jungle.Lap_x64-setup.exe</code>）を落とします。</li>
+          <li><a href="https://github.com/kumewata/jungle-lap/releases/latest/download/Jungle.Lap_x64-setup.exe">最新版のインストーラ</a>（<code>Jungle.Lap_x64-setup.exe</code>）をダウンロードします。</li>
           <li>ブラウザが「一般的にダウンロードされていません」と止めたら、「…」から「保存」を選び、「保持する」を押します。</li>
-          <li>落としたファイルを実行します。</li>
+          <li>ダウンロードしたファイルを実行します。</li>
           <li>「Windows によって PC が保護されました」（Microsoft Defender SmartScreen）が出たら、「詳細情報」を押し、出てきた「実行」を押します。</li>
           <li>インストーラの指示どおりに進めます。管理者権限は要らず、自分のユーザーにだけ入ります。</li>
           <li>スタートメニューの「Jungle Lap」から起動します。</li>
@@ -203,22 +201,29 @@
         box.replaceChildren(frame);
       }
 
-      // Clips: with reduced motion they stay as posters with controls.
-      // Otherwise each plays muted, without controls, while it is on screen,
-      // looping unless data-loop="false". If the browser refuses to play,
-      // the controls come back.
+      // Clips: with reduced motion they stay as posters. Otherwise each plays
+      // muted while it is mostly on screen and pauses when it leaves, looping
+      // unless data-loop="false". The controls stay throughout. A clip the
+      // viewer paused, or one that ended, is not started again by scrolling.
       if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        const clips = document.querySelectorAll(".shot > video");
-        const play = (video) => video.play().catch(() => { video.controls = true; });
+        const held = new WeakSet();
+        const leaving = new WeakSet();
         const seen = new IntersectionObserver((entries) => {
-          for (const e of entries) {
-            if (e.isIntersecting && !e.target.ended) play(e.target);
-            else if (!e.isIntersecting) e.target.pause();
+          for (const { target: video, isIntersecting } of entries) {
+            if (isIntersecting && !held.has(video) && !video.ended) video.play().catch(() => {});
+            else if (!isIntersecting && !video.paused) {
+              leaving.add(video);
+              video.pause();
+            }
           }
-        }, { threshold: 0.25 });
-        for (const video of clips) {
-          video.controls = false;
+        }, { threshold: 0.6 });
+        for (const video of document.querySelectorAll(".shot > video")) {
           video.loop = video.dataset.loop !== "false";
+          video.addEventListener("pause", () => {
+            if (leaving.has(video)) leaving.delete(video);
+            else if (!video.ended) held.add(video);
+          });
+          video.addEventListener("play", () => held.delete(video));
           seen.observe(video);
         }
       }

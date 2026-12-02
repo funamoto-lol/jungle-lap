@@ -1,7 +1,9 @@
 /* Role tokens and type scale copied from src/styles.css (DESIGN.md「色」「文字」).
    Change them there first, then here. The one exception is --link, which is
    for this page only (the app has no links in text); it takes the --focus
-   value and means nothing else here. */
+   value and means nothing else here.
+   The page's text is in the polite form (です/ます), unlike the app's plain
+   form (DESIGN.md「文言」): it speaks to someone deciding whether to try it. */
 :root {
   --surface-page: #f4f6f3;
   --surface-panel: #ffffff;
@@ -146,11 +148,15 @@ section {
   border-radius: 8px;
 }
 
+/* Break the question between phrases, not inside a word (<wbr> in the HTML
+   for browsers without auto-phrase). */
 h1 {
   font-size: var(--text-2xl);
   line-height: var(--leading-2xl);
   font-weight: 600;
   margin: 0 0 8px;
+  word-break: auto-phrase;
+  text-wrap: balance;
 }
 
 h2 {
@@ -213,6 +219,7 @@ li + li {
   font-weight: 600;
   color: var(--text-muted);
   margin-bottom: 4px;
+  word-break: auto-phrase;
 }
 
 /* What a run tells you: the page's main promise, one line each. */
@@ -278,19 +285,13 @@ kbd {
   border-color: var(--text);
 }
 
-/* Screens: two per row from 640 up, one below. Each sits on a sunken frame
-   so its buttons do not read as the page's own, and opens full size. */
+/* Screens: one per row at the full width, so the app's text in a clip stays
+   readable. Each sits on a sunken frame so its buttons do not read as the
+   page's own. */
 .screens {
   display: grid;
-  gap: 24px;
+  gap: 32px;
   margin: 8px 0 0;
-  align-items: start;
-}
-
-@media (min-width: 640px) {
-  .screens {
-    grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
-  }
 }
 
 figure {
@@ -299,10 +300,6 @@ figure {
 
 .point h3 {
   margin-top: 0;
-}
-
-.point.wide {
-  grid-column: 1 / -1;
 }
 
 /* A still links to its full size; a clip sits in the same frame. */
