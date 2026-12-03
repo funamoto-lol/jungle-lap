@@ -48,9 +48,14 @@ struct App {
     /// Minutes the window's clock is ahead of UTC, for where "today" begins.
     utc_offset_min: i32,
     recorder: Recorder,
-    /// The running trial began before trials were turned on, so it is
-    /// neither saved nor recorded: recording starts with the next reset.
-    skip: Option<u64>,
+    /// Trials were turned on in the middle of a practice game, so nothing is
+    /// saved or recorded until the tracker sees a reset or another game
+    /// starts. A route change or a dropout closes the running trial without
+    /// a reset, so this outlives it.
+    skip: bool,
+    /// `gameTime` of the latest practice poll, kept through a dropout but
+    /// not through another mode: a lower one is another game.
+    last_game_time: Option<f64>,
 }
 
 #[derive(Serialize, PartialEq)]
@@ -151,19 +156,20 @@ impl App {
             failures: 0,
             utc_offset_min: 0,
             recorder: Recorder::new(recordings),
-            skip: None,
+            skip: false,
+            last_game_time: None,
         }
     }
 
-    /// Whether trial `id` is saved: trials are on and it is not `skip`.
-    fn recorded(&self, id: u64) -> bool {
-        self.store.settings.record_trials && self.skip != Some(id)
+    /// Whether trials are saved now: they are on and not waiting (`skip`).
+    fn recorded(&self) -> bool {
+        self.store.settings.record_trials && !self.skip
     }
 
     /// The running trial, if it is being recorded. The tracker runs even
     /// while trials are off, to see the reset that starts the next one.
     fn tracked(&self) -> Option<&Trial> {
-        self.tracker.current().filter(|t| self.recorded(t.id))
+        self.tracker.current().filter(|_| self.recorded())
     }
 
     /// Takes one poll's result, read at tick `read_at` (see `capture`). Only
@@ -183,7 +189,21 @@ impl App {
                     gold: sample.gold,
                     level: sample.level,
                 };
-                let closed = self.tracker.feed(sample);
+                let tolerance = self.store.settings.detect.reset_tolerance;
+                let new_game = self
+                    .last_game_time
+                    .is_some_and(|t| sample.game_time < t - tolerance);
+                self.last_game_time = Some(sample.game_time);
+                let before = self.tracker.current().map(|t| t.id);
+                let mut closed = self.tracker.feed(sample);
+                if self.skip {
+                    // Whatever closes now began before trials were on.
+                    closed = None;
+                    let reset = before.is_some() && self.tracker.current().map(|t| t.id) != before;
+                    if reset || new_game {
+                        self.skip = false;
+                    }
+                }
                 let recording = if self.tracked().is_some() {
                     let settings = self.store.settings.recording.clone();
                     self.recorder.sample(&settings, timeline, now_ms)
@@ -204,6 +224,9 @@ impl App {
                 let closed = self.tracker.disconnect();
                 self.record(closed);
                 self.recorder.stop();
+                // The next practice game is another game.
+                self.last_game_time = None;
+                self.skip = false;
             }
             Err(_) => {
                 self.failures += 1;
@@ -222,12 +245,8 @@ impl App {
     /// Persists a trial the tracker closed plus the running one, if they are
     /// recorded.
     fn record(&mut self, closed: Option<Trial>) {
-        let closed = closed.filter(|t| self.recorded(t.id));
+        let closed = closed.filter(|_| self.recorded());
         let running = self.tracked().filter(|t| !t.kills.is_empty()).cloned();
-        // Once the skipped trial is over, it is not needed any more.
-        if self.tracker.current().map(|t| t.id) != self.skip {
-            self.skip = None;
-        }
         let changed = closed
             .into_iter()
             .chain(running)
@@ -238,18 +257,20 @@ impl App {
     }
 
     /// Turns trials on or off and keeps it for the next run. Off, the running
-    /// trial ends there as aborted and the recording finishes; on, recording
-    /// waits for the next reset, since the running trial began without it.
+    /// trial ends there as aborted and the recording finishes; on in the
+    /// middle of a practice game (seen since the last other mode, also
+    /// across a dropout), recording waits for the next reset or game.
     fn set_record_trials(&mut self, enabled: bool) {
         if enabled == self.store.settings.record_trials {
             return;
         }
         if enabled {
-            self.skip = self.tracker.current().map(|t| t.id);
+            self.skip = self.last_game_time.is_some();
         } else {
             let closed = self.tracker.disconnect();
             self.record(closed);
             self.recorder.stop();
+            self.skip = false;
         }
         self.store.settings.record_trials = enabled;
         self.save();
@@ -443,9 +464,7 @@ impl App {
             trend: self.trend(),
             route,
             record_trials: self.store.settings.record_trials,
-            awaiting_reset: self.store.settings.record_trials
-                && self.skip.is_some()
-                && self.tracker.current().map(|t| t.id) == self.skip,
+            awaiting_reset: self.store.settings.record_trials && self.skip,
             recording: self.recorder.status(&self.store.settings.recording),
         }
     }
@@ -1194,5 +1213,102 @@ mod tests {
         assert_eq!(app.store.trials, [running]);
         // Both changes were saved.
         assert_eq!(Store::load(&app.path).trials.len(), 1);
+    }
+
+    /// Trials turned on in the middle of a practice game (seen while off).
+    fn awaiting(name: &str) -> App {
+        let mut app = app(name);
+        app.set_record_trials(false);
+        app.observe(practice(one_kill()[0]), 1, 0);
+        app.set_record_trials(true);
+        assert!(app.snapshot().awaiting_reset);
+        app
+    }
+
+    /// The same game goes on with a kill and no reset: nothing may be saved
+    /// or recorded. Then a reset starts the first recorded trial.
+    fn rest_of_the_clear_then_a_reset(app: &mut App) {
+        for s in one_kill_from(1.0) {
+            app.observe(practice(s), 1, 0);
+        }
+        assert!(app.tracked().is_none(), "would record on Windows");
+        assert!(app.store.trials.is_empty(), "saved before any reset");
+        assert!(app.snapshot().awaiting_reset);
+        for s in one_kill_from(80.0) {
+            app.observe(practice(s), 1, 0);
+        }
+        assert_eq!(app.store.trials.len(), 1);
+        assert_eq!(app.store.trials[0].started_at, 80.0);
+        assert!(!app.snapshot().awaiting_reset);
+    }
+
+    #[test]
+    fn choosing_a_route_while_awaiting_the_reset_keeps_waiting() {
+        let mut app = awaiting("await-route");
+        app.select_route(app.store.route("red-6").unwrap());
+        rest_of_the_clear_then_a_reset(&mut app);
+    }
+
+    #[test]
+    fn a_dropout_while_awaiting_the_reset_keeps_waiting() {
+        let mut app = awaiting("await-dropout");
+        for _ in 0..DISCONNECT_AFTER {
+            app.observe(Err("gone".into()), 1, 0);
+        }
+        rest_of_the_clear_then_a_reset(&mut app);
+    }
+
+    #[test]
+    fn trials_off_and_on_between_polls_wait_for_the_reset() {
+        let mut app = app("off-on");
+        app.observe(practice(one_kill()[0]), 1, 0);
+        app.set_record_trials(false);
+        app.set_record_trials(true);
+        assert!(app.snapshot().awaiting_reset);
+        rest_of_the_clear_then_a_reset(&mut app);
+    }
+
+    #[test]
+    fn trials_on_during_a_dropout_wait_for_the_reset_of_the_same_game() {
+        let mut app = app("on-in-dropout");
+        app.set_record_trials(false);
+        app.observe(practice(one_kill()[0]), 1, 0);
+        for _ in 0..DISCONNECT_AFTER {
+            app.observe(Err("gone".into()), 1, 0);
+        }
+        app.set_record_trials(true);
+        rest_of_the_clear_then_a_reset(&mut app);
+    }
+
+    #[test]
+    fn another_mode_ends_the_wait_without_saving_the_skipped_trial() {
+        let mut app = awaiting("await-other");
+        for s in &one_kill()[1..] {
+            app.observe(practice(*s), 1, 0);
+        }
+        assert_eq!(app.tracker.current().unwrap().kills.len(), 1);
+        app.observe(Ok(Reading::OtherMode("CLASSIC".to_string())), 1, 0);
+        assert!(app.store.trials.is_empty());
+        assert!(!app.snapshot().awaiting_reset);
+    }
+
+    #[test]
+    fn a_new_game_after_a_dropout_ends_the_wait() {
+        let mut app = app("await-new-game");
+        app.set_record_trials(false);
+        for s in one_kill() {
+            app.observe(practice(s), 1, 0);
+        }
+        app.set_record_trials(true);
+        for _ in 0..DISCONNECT_AFTER {
+            app.observe(Err("gone".into()), 1, 0);
+        }
+        // gameTime starts again: another game, recorded from its start.
+        for s in one_kill() {
+            app.observe(practice(s), 1, 0);
+        }
+        assert_eq!(app.store.trials.len(), 1);
+        assert_eq!(app.store.trials[0].started_at, 0.0);
+        assert!(!app.snapshot().awaiting_reset);
     }
 }
