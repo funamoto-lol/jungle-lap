@@ -1,0 +1,5 @@
+# rule, then PASS or VIOLATED with the actions of TLC's shortest counterexample.
+# All three hold since the F1 fix (see SKILL.md).
+NotSavedWhileWaiting PASS
+NotRecordedWhileWaiting PASS
+RecordingOnlyWhileOn PASS
