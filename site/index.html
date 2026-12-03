@@ -174,19 +174,14 @@
         </ul>
         <h3>ほかの練習は記録しない</h3>
         <p>コンボやガンクの動きなど、フルクリア以外の練習では「記録」を外します。外しているあいだは試行を保存せず、録画もしません。</p>
-        <!-- Slot for the 記録オフ clip from the real app: when media/off.mp4 and
-             media/off.jpg are in site/media/, remove hidden from the first
-             figure, set its preload="metadata", and delete the second (the
-             still with sample data). -->
-        <figure hidden>
-          <div class="shot"><video controls muted playsinline preload="none" width="1280" height="720" poster="media/off.jpg" aria-label="記録オフの画面。上部の札が橙の「記録オフ」になり、その下の帯と現在の試行の場所にも記録オフと出ている。">
-            <source src="media/off.mp4" type="video/mp4" />
-            <a href="media/off.mp4">記録オフの動画を開く</a>
-          </video></div>
-        </figure>
+        <!-- The clip ends with recording off, which does not run back into its
+             start (recording on), so it stops there like play.mp4. The poster
+             is that end state, for reduced motion and a clip that cannot load. -->
         <figure>
-          <a class="shot" href="images/off-light.png"><img src="images/off-light.png" width="1920" height="798" loading="lazy" alt="記録オフの画面。上部の札が橙の「記録オフ」になり、その下の帯と現在の試行の場所にも記録オフと出ている。" /></a>
-          <figcaption class="hint">この画面例のルート名とお手本名は仮のデータです。</figcaption>
+          <div class="shot"><video data-loop="false" controls muted playsinline preload="metadata" width="1280" height="720" poster="media/recordoff.png" aria-label="アプリの画面で「記録」のチェックを外すと、現在の試行の場所が「記録オフ：試行は保存しない。録画もしない。」という枠に変わる。">
+            <source src="media/recordoff.mp4" type="video/mp4" />
+            <a href="media/recordoff.mp4">記録オフの動画を開く</a>
+          </video></div>
         </figure>
       </section>
     </main>
