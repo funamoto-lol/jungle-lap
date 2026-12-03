@@ -85,11 +85,11 @@
           <article class="point">
             <h3>好きな YouTube のフルクリア動画をお手本にできる</h3>
             <p>お手本を作る画面に YouTube の URL を入れて「動画を見ながら入力」を押すと、その動画がアプリの中で流れます。最初のキャンプを殴り始めた場面で <kbd>S</kbd>、キャンプを倒すたびに <kbd>K</kbd> を押すと、ルートの順に時刻が入ります。殴り始めで <kbd>A</kbd> も押すと、移動と戦闘に分けて比べられます。間違えたら <kbd>Z</kbd> で 1 つ戻せます。埋め込みを許していない動画はアプリの中で流れないので、時刻を手で入れます。動画を付けたお手本は、表の時刻からその場面を再生できるので、自分の録画と並べて見比べられます。</p>
-            <!-- Slot for the reference-entry clip: when media/reference.mp4 and
-                 media/reference.jpg are in site/media/, remove hidden and set
-                 preload="metadata" (none keeps the empty slot from fetching). -->
-            <figure hidden>
-              <div class="shot"><video controls muted playsinline preload="none" width="1280" height="720" poster="media/reference.jpg" aria-label="お手本を作る画面。入力欄の下で YouTube のフルクリア動画が流れ、キーを押すたびにキャンプの撃破の時刻が欄に入る。">
+            <!-- The clip starts with empty fields and ends with them filled,
+                 which does not run back into its start, so it stops there like
+                 play.mp4. The YouTube player and the URL are blurred. -->
+            <figure>
+              <div class="shot"><video data-loop="false" controls muted playsinline preload="metadata" width="1280" height="1094" poster="media/reference.jpg" aria-label="お手本を作る画面。「動画を見ながら入力」を押すと入力欄の下で YouTube の動画（ぼかしてある）が流れ、キーを押すたびに殴り始めと撃破の時刻が欄に入っていく。">
                 <source src="media/reference.mp4" type="video/mp4" />
                 <a href="media/reference.mp4">お手本の入力の動画を開く</a>
               </video></div>
