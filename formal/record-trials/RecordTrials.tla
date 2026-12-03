@@ -22,7 +22,9 @@
 (* a trial links to (Tracker::stamp_recording), kill times and hits, the   *)
 (* champion, deleting, moving or excluding finished trials (lib.rs refuses *)
 (* them for the running trial), app exit. Detection is taken as given: a   *)
-(* reset is seen at the first practice poll after it (Tracker::is_reset).  *)
+(* reset is seen at the first practice poll after it (Tracker::is_reset),  *)
+(* and a new game's first poll has a lower gameTime than the last poll of  *)
+(* the game before it (App::observe's `new_game`).                         *)
 (***************************************************************************)
 EXTENDS Naturals
 
@@ -36,6 +38,7 @@ CONSTANTS
 VARIABLES
     \* ---- the game (what the Live Client Data API would answer) ----
     mode,            \* "none" (no API), "practice", "other" (live::Reading::OtherMode)
+    game,            \* the practice game: the number of the clear it started with
     clear,           \* the clear under way: 1.. from a game start or a reset, 0 = none
     clears,          \* clears so far (for the bound and fresh ids)
     resetUnseen,     \* a reset or new game happened since the tracker's last sample
@@ -43,7 +46,8 @@ VARIABLES
     recordTrials,    \* store.settings.record_trials
     recEnabled,      \* store.settings.recording.enabled
     failures,        \* App::failures
-    skip,            \* App::skip, 0 = None
+    skip,            \* App::skip
+    lastGame,        \* the game App::last_game_time was read in, 0 = None
     savedWaiting,    \* store.trials holds a trial with mustSkip (Store::upsert_trial wrote one)
     \* ---- Tracker (tracker.rs) ----
     hasPrev,         \* Tracker::prev.is_some()
@@ -55,8 +59,8 @@ VARIABLES
     seen,            \* the clear the app shows: set by a practice poll, 0 after OtherMode or a disconnect
     waiting          \* clears that must not be saved or recorded (turned on mid-game, or seen while off)
 
-vars == <<mode, clear, clears, resetUnseen, recordTrials, recEnabled, failures,
-          skip, savedWaiting, hasPrev, cur, nextId, recording, seen, waiting>>
+vars == <<mode, game, clear, clears, resetUnseen, recordTrials, recEnabled, failures,
+          skip, lastGame, savedWaiting, hasPrev, cur, nextId, recording, seen, waiting>>
 
 (* A trial (model::Trial) cut down to its id and kill count, plus a ghost:  *)
 (* `mustSkip` is set when the tracker starts it inside a waiting clear.     *)
@@ -64,11 +68,13 @@ NoTrial == [id |-> 0, kills |-> 0, mustSkip |-> FALSE]
 
 TypeOK ==
     /\ mode \in {"none", "practice", "other"}
+    /\ game \in 0..MaxClears
     /\ clear \in 0..MaxClears /\ clears \in 0..MaxClears
     /\ resetUnseen \in BOOLEAN
     /\ recordTrials \in BOOLEAN /\ recEnabled \in BOOLEAN
     /\ failures \in 0..DisconnectAfter
-    /\ skip \in 0..MaxTrials
+    /\ skip \in BOOLEAN
+    /\ lastGame \in 0..MaxClears
     /\ savedWaiting \in BOOLEAN
     /\ hasPrev \in BOOLEAN
     /\ cur \in [id : 0..MaxTrials, kills : 0..Camps, mustSkip : BOOLEAN]
@@ -94,18 +100,18 @@ Fresh(w) == [id |-> nextId, kills |-> 0, mustSkip |-> clear \in w]
 ----------------------------------------------------------------------------
 (* App (lib.rs) *)
 
-Recorded(id, rt, sk) == id # 0 /\ rt /\ sk # id      \* App::recorded
+Recorded(rt, sk) == rt /\ ~sk                        \* App::recorded
 
 \* App::record(closed): upserts the closed trial and the running one (with a
-\* kill) when they are recorded; `rt` and `sk` are what record() reads.
+\* kill) when trials are recorded; `rt` and `sk` are what record() reads.
 SavesWaiting(closed, c, rt, sk) ==
-    LET keepClosed == IF Mutation = "save_unrecorded" THEN closed.id # 0
-                      ELSE Recorded(closed.id, rt, sk)
-        running == Recorded(c.id, rt, sk) /\ c.kills > 0
+    LET keepClosed == closed.id # 0 /\ (Mutation = "save_unrecorded" \/ Recorded(rt, sk))
+        running == c.id # 0 /\ Recorded(rt, sk) /\ c.kills > 0
     IN savedWaiting \/ (keepClosed /\ closed.mustSkip) \/ (running /\ c.mustSkip)
 
-\* ...then forgets `skip` once its trial is no longer the running one.
-SkipAfter(c, sk) == IF c.id # sk THEN 0 ELSE sk
+\* What the old code did (F1): `skip` went with the trial that a route change
+\* or a dropout closed.
+KeepSkip == IF Mutation = "forget_skip" THEN FALSE ELSE skip
 
 ----------------------------------------------------------------------------
 (* The game. *)
@@ -113,28 +119,30 @@ SkipAfter(c, sk) == IF c.id # sk THEN 0 ELSE sk
 GameStarts ==
     /\ mode \in {"none", "other"} /\ clears < MaxClears
     /\ mode' = "practice" /\ clears' = clears + 1 /\ clear' = clears + 1
+    /\ game' = clears + 1
     /\ resetUnseen' = TRUE
-    /\ UNCHANGED <<recordTrials, recEnabled, failures, skip, savedWaiting, hasPrev,
-                   cur, nextId, recording, seen, waiting>>
+    /\ UNCHANGED <<recordTrials, recEnabled, failures, skip, lastGame, savedWaiting,
+                   hasPrev, cur, nextId, recording, seen, waiting>>
 
 PracticeReset ==
     /\ mode = "practice" /\ clears < MaxClears
     /\ clears' = clears + 1 /\ clear' = clears + 1
     /\ resetUnseen' = TRUE
-    /\ UNCHANGED <<mode, recordTrials, recEnabled, failures, skip, savedWaiting,
-                   hasPrev, cur, nextId, recording, seen, waiting>>
+    /\ UNCHANGED <<mode, game, recordTrials, recEnabled, failures, skip, lastGame,
+                   savedWaiting, hasPrev, cur, nextId, recording, seen, waiting>>
 
 GameEnds ==
     /\ mode \in {"practice", "other"}
     /\ mode' = "none" /\ clear' = 0
-    /\ UNCHANGED <<clears, resetUnseen, recordTrials, recEnabled, failures, skip,
-                   savedWaiting, hasPrev, cur, nextId, recording, seen, waiting>>
+    /\ UNCHANGED <<game, clears, resetUnseen, recordTrials, recEnabled, failures, skip,
+                   lastGame, savedWaiting, hasPrev, cur, nextId, recording, seen, waiting>>
 
 OtherGameStarts ==
     /\ mode = "none"
     /\ mode' = "other"
-    /\ UNCHANGED <<clear, clears, resetUnseen, recordTrials, recEnabled, failures,
-                   skip, savedWaiting, hasPrev, cur, nextId, recording, seen, waiting>>
+    /\ UNCHANGED <<game, clear, clears, resetUnseen, recordTrials, recEnabled, failures,
+                   skip, lastGame, savedWaiting, hasPrev, cur, nextId, recording,
+                   seen, waiting>>
 
 ----------------------------------------------------------------------------
 (* App::observe(Ok(Reading::Practice)): one poll, under the lock.
@@ -147,13 +155,16 @@ PollPractice ==
     /\ mode = "practice"
     /\ \E extra, kill, fails, found \in BOOLEAN :
         LET w == IF recordTrials THEN waiting ELSE waiting \cup {clear}
+            newGame == lastGame # 0 /\ lastGame # game     \* gameTime went back
             isReset == hasPrev /\ resetUnseen               \* Tracker::is_reset
             starts == isReset \/ ~hasPrev                    \* Tracker::start
-            closed == IF isReset THEN Close(cur, extra) ELSE NoTrial
+            \* While skipping, whatever closes began before trials were on.
+            closed == IF isReset /\ ~skip THEN Close(cur, extra) ELSE NoTrial
+            sk == skip /\ ~isReset /\ ~newGame
             c == IF starts THEN Fresh(w)
                  ELSE IF kill /\ cur.kills < Camps THEN AddKill(cur) ELSE cur
             tracked == IF Mutation = "record_untracked" THEN TRUE
-                       ELSE Recorded(c.id, recordTrials, skip)  \* App::tracked
+                       ELSE c.id # 0 /\ Recorded(recordTrials, sk)  \* App::tracked
         IN /\ (starts => nextId <= MaxTrials)
            /\ cur' = c
            /\ nextId' = IF starts THEN nextId + 1 ELSE nextId
@@ -161,29 +172,31 @@ PollPractice ==
            /\ recording' = IF ~tracked \/ ~recEnabled THEN FALSE
                            ELSE IF recording THEN ~fails
                            ELSE found
-           /\ savedWaiting' = SavesWaiting(closed, c, recordTrials, skip)
-           /\ skip' = SkipAfter(c, skip)
+           /\ savedWaiting' = SavesWaiting(closed, c, recordTrials, sk)
+           /\ skip' = sk
+           /\ lastGame' = game
            /\ hasPrev' = TRUE /\ resetUnseen' = FALSE /\ failures' = 0
            /\ seen' = clear /\ waiting' = w
-    /\ UNCHANGED <<mode, clear, clears, recordTrials, recEnabled>>
+    /\ UNCHANGED <<mode, game, clear, clears, recordTrials, recEnabled>>
 
-\* What OtherMode, the DISCONNECT_AFTER-th failed poll and turning trials off
-\* share: Tracker::disconnect then App::record. Each caller stops the recorder.
+\* What OtherMode, the DISCONNECT_AFTER-th failed poll, turning trials off and
+\* choosing a route share: Tracker::disconnect or set_route, then App::record.
 Disconnect(extra) ==
     /\ cur' = NoTrial /\ hasPrev' = FALSE
     /\ savedWaiting' = SavesWaiting(Close(cur, extra), NoTrial, recordTrials, skip)
-    /\ skip' = SkipAfter(NoTrial, skip)
 
-\* App::observe(Ok(Reading::OtherMode))
+\* App::observe(Ok(Reading::OtherMode)): the next practice game is another game.
 PollOther ==
     /\ mode = "other"
     /\ \E extra \in BOOLEAN : Disconnect(extra)
     /\ recording' = FALSE
+    /\ skip' = FALSE /\ lastGame' = 0
     /\ failures' = 0 /\ seen' = 0
-    /\ UNCHANGED <<mode, clear, clears, resetUnseen, recordTrials, recEnabled,
+    /\ UNCHANGED <<mode, game, clear, clears, resetUnseen, recordTrials, recEnabled,
                    nextId, waiting>>
 
 \* App::observe(Err(_)): the API can fail in any mode (always without a game).
+\* A dropout keeps `skip` and `last_game_time`.
 PollFails ==
     /\ failures < DisconnectAfter
     /\ failures' = failures + 1
@@ -191,74 +204,79 @@ PollFails ==
        THEN /\ \E extra \in BOOLEAN : Disconnect(extra)
             /\ recording' = FALSE
             /\ seen' = 0
-       ELSE UNCHANGED <<cur, hasPrev, savedWaiting, skip, recording, seen>>
-    /\ UNCHANGED <<mode, clear, clears, resetUnseen, recordTrials, recEnabled,
-                   nextId, waiting>>
+            /\ skip' = KeepSkip
+       ELSE UNCHANGED <<cur, hasPrev, savedWaiting, recording, seen, skip>>
+    /\ UNCHANGED <<mode, game, clear, clears, resetUnseen, recordTrials, recEnabled,
+                   nextId, lastGame, waiting>>
 
 ----------------------------------------------------------------------------
 (* Commands from the window. *)
 
-\* App::set_record_trials(true): the running trial began without it.
+\* App::set_record_trials(true): mid-game (a practice game seen since the
+\* last other mode, also across a dropout) it waits for a reset or a new game.
 TurnTrialsOn ==
     /\ ~recordTrials
     /\ recordTrials' = TRUE
-    /\ skip' = IF Mutation = "no_skip" THEN 0 ELSE cur.id
+    /\ skip' = IF Mutation = "no_skip" THEN FALSE ELSE lastGame # 0
     \* Mid-game (the app shows a practice game) this clear waits for the next reset.
     /\ waiting' = IF seen # 0 THEN waiting \cup {seen} ELSE waiting
-    /\ UNCHANGED <<mode, clear, clears, resetUnseen, recEnabled, failures,
-                   savedWaiting, hasPrev, cur, nextId, recording, seen>>
+    /\ UNCHANGED <<mode, game, clear, clears, resetUnseen, recEnabled, failures,
+                   lastGame, savedWaiting, hasPrev, cur, nextId, recording, seen>>
 
 \* App::set_record_trials(false): record() runs before the flag flips.
 TurnTrialsOff ==
     /\ recordTrials
     /\ \E extra \in BOOLEAN : Disconnect(extra)
     /\ recording' = IF Mutation = "off_keeps_recording" THEN recording ELSE FALSE
-    /\ recordTrials' = FALSE
+    /\ recordTrials' = FALSE /\ skip' = FALSE
     /\ waiting' = IF seen # 0 THEN waiting \cup {seen} ELSE waiting
-    /\ UNCHANGED <<mode, clear, clears, resetUnseen, recEnabled, failures, nextId, seen>>
+    /\ UNCHANGED <<mode, game, clear, clears, resetUnseen, recEnabled, failures,
+                   lastGame, nextId, seen>>
 
 \* App::select_route: Tracker::set_route closes the trial and forgets `prev`;
-\* the recorder is not touched.
+\* the recorder and `skip` are not touched.
 ChooseRoute ==
     /\ \E extra \in BOOLEAN : Disconnect(extra)
-    /\ UNCHANGED <<mode, clear, clears, resetUnseen, recordTrials, recEnabled,
-                   failures, nextId, recording, seen, waiting>>
+    /\ skip' = KeepSkip
+    /\ UNCHANGED <<mode, game, clear, clears, resetUnseen, recordTrials, recEnabled,
+                   failures, lastGame, nextId, recording, seen, waiting>>
 
 \* set_recording
 TurnRecordingOn ==
     /\ ~recEnabled /\ recEnabled' = TRUE
-    /\ UNCHANGED <<mode, clear, clears, resetUnseen, recordTrials, failures, skip,
-                   savedWaiting, hasPrev, cur, nextId, recording, seen, waiting>>
+    /\ UNCHANGED <<mode, game, clear, clears, resetUnseen, recordTrials, failures,
+                   skip, lastGame, savedWaiting, hasPrev, cur, nextId, recording,
+                   seen, waiting>>
 
 TurnRecordingOff ==
     /\ recEnabled /\ recEnabled' = FALSE /\ recording' = FALSE
-    /\ UNCHANGED <<mode, clear, clears, resetUnseen, recordTrials, failures, skip,
-                   savedWaiting, hasPrev, cur, nextId, seen, waiting>>
+    /\ UNCHANGED <<mode, game, clear, clears, resetUnseen, recordTrials, failures,
+                   skip, lastGame, savedWaiting, hasPrev, cur, nextId, seen, waiting>>
 
 \* manual_split: only a tracked trial that still accepts kills.
 SplitByHand ==
-    /\ Recorded(cur.id, recordTrials, skip) /\ cur.kills < Camps
+    /\ cur.id # 0 /\ Recorded(recordTrials, skip) /\ cur.kills < Camps
     /\ cur' = AddKill(cur)
     /\ savedWaiting' = SavesWaiting(NoTrial, AddKill(cur), recordTrials, skip)
-    /\ UNCHANGED <<mode, clear, clears, resetUnseen, recordTrials, recEnabled,
-                   failures, skip, hasPrev, nextId, recording, seen, waiting>>
+    /\ UNCHANGED <<mode, game, clear, clears, resetUnseen, recordTrials, recEnabled,
+                   failures, skip, lastGame, hasPrev, nextId, recording, seen, waiting>>
 
 \* undo_split: Tracker::undo drops the last kill (or only a pending cluster,
 \* which changes nothing here).
 UndoSplit ==
-    /\ Recorded(cur.id, recordTrials, skip) /\ cur.kills > 0
+    /\ cur.id # 0 /\ Recorded(recordTrials, skip) /\ cur.kills > 0
     /\ cur' = [cur EXCEPT !.kills = cur.kills - 1]
     /\ savedWaiting' = SavesWaiting(NoTrial, cur', recordTrials, skip)
-    /\ UNCHANGED <<mode, clear, clears, resetUnseen, recordTrials, recEnabled,
-                   failures, skip, hasPrev, nextId, recording, seen, waiting>>
+    /\ UNCHANGED <<mode, game, clear, clears, resetUnseen, recordTrials, recEnabled,
+                   failures, skip, lastGame, hasPrev, nextId, recording, seen, waiting>>
 
 ----------------------------------------------------------------------------
 
 \* store.json's settings carry over from the last run, so both start either way.
 Init ==
-    /\ mode = "none" /\ clear = 0 /\ clears = 0 /\ resetUnseen = FALSE
+    /\ mode = "none" /\ game = 0 /\ clear = 0 /\ clears = 0 /\ resetUnseen = FALSE
     /\ recordTrials \in BOOLEAN /\ recEnabled \in BOOLEAN
-    /\ failures = 0 /\ skip = 0 /\ savedWaiting = FALSE
+    /\ failures = 0 /\ skip = FALSE /\ lastGame = 0 /\ savedWaiting = FALSE
     /\ hasPrev = FALSE /\ cur = NoTrial /\ nextId = 1
     /\ recording = FALSE
     /\ seen = 0 /\ waiting = {}
@@ -285,6 +303,8 @@ RecordingOnlyWhileOn == recording => recordTrials
 
 (***************************************************************************)
 (* Mutations, to see each rule fail (run.sh --mutants):                    *)
+(*   "forget_skip"         a route change or a dropout forgets App::skip    *)
+(*                         (the code before the F1 fix)                    *)
 (*   "no_skip"             set_record_trials(true) does not set App::skip  *)
 (*   "save_unrecorded"     App::record saves a closed trial unfiltered     *)
 (*   "record_untracked"    observe samples the recorder whether tracked    *)

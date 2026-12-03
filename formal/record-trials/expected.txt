@@ -1,6 +1,5 @@
 # rule, then PASS or VIOLATED with the actions of TLC's shortest counterexample.
-# The two VIOLATED lines are finding F1 (see SKILL.md), confirmed against the
-# code at the sync commit. When F1 is fixed, they become PASS.
-NotSavedWhileWaiting VIOLATED Initial GameStarts PollPractice TurnTrialsOn ChooseRoute PollPractice PollPractice
-NotRecordedWhileWaiting VIOLATED Initial GameStarts PollPractice TurnTrialsOn ChooseRoute PollPractice
+# All three hold since the F1 fix (see SKILL.md).
+NotSavedWhileWaiting PASS
+NotRecordedWhileWaiting PASS
 RecordingOnlyWhileOn PASS

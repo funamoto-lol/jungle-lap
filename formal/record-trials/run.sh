@@ -79,7 +79,8 @@ done <"$here/expected.txt"
 
 if [ "${1:-}" = "--mutants" ]; then
   echo "Mutants (each must break its rule on a path other than the expected one):"
-  for pair in no_skip:NotSavedWhileWaiting no_skip:NotRecordedWhileWaiting \
+  for pair in forget_skip:NotSavedWhileWaiting forget_skip:NotRecordedWhileWaiting \
+    no_skip:NotSavedWhileWaiting no_skip:NotRecordedWhileWaiting \
     save_unrecorded:NotSavedWhileWaiting record_untracked:RecordingOnlyWhileOn \
     off_keeps_recording:RecordingOnlyWhileOn; do
     mutation="${pair%%:*}" rule="${pair#*:}"
