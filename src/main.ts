@@ -507,11 +507,21 @@ let fieldErrorCount = 0;
 
 /** Takes the marks and the lines of refused fields out of `form`. */
 function clearFieldErrors(form: Element) {
+  form.querySelectorAll<HTMLElement>("[aria-invalid]").forEach(unmarkField);
   form.querySelectorAll(".field-error").forEach((line) => line.remove());
-  form.querySelectorAll("[aria-invalid]").forEach((el) => {
-    el.removeAttribute("aria-invalid");
-    el.removeAttribute("aria-describedby");
-  });
+}
+
+/**
+ * Takes the mark of one refused field away: its line, and the description
+ * on it (and on the camp button the focus went to).
+ */
+function unmarkField(el: HTMLElement) {
+  const id = el.getAttribute("aria-describedby");
+  if (id) {
+    document.getElementById(id)?.remove();
+    document.querySelectorAll(`[aria-describedby="${id}"]`).forEach((d) => d.removeAttribute("aria-describedby"));
+  }
+  el.removeAttribute("aria-invalid");
 }
 
 /**
@@ -527,8 +537,13 @@ function showFieldError(el: HTMLElement, reason: string) {
   (el.closest("label") ?? el).after(line);
   el.setAttribute("aria-invalid", "true");
   el.setAttribute("aria-describedby", line.id);
-  // The camps are buttons in a group: the focus goes to the first one.
+  // The camps are buttons in a group: the focus goes to the first one, which
+  // carries the description too (the group's is read only on entering it).
   const target = el.matches("input") ? el : el.querySelector<HTMLElement>("button") ?? el;
+  if (target !== el) target.setAttribute("aria-describedby", line.id);
+  // Moving the focus reads the description. When the focus is there already
+  // (Enter in the field), nothing would be read: say the line as an alert.
+  if (document.activeElement === target) line.setAttribute("role", "alert");
   target.focus({ preventScroll: true });
   // Centred, so the sticky header never covers the field or its line.
   el.scrollIntoView({ block: "center" });
@@ -538,10 +553,7 @@ function showFieldError(el: HTMLElement, reason: string) {
 function installFieldErrorClear() {
   const clear = (e: Event) => {
     const el = (e.target as HTMLElement).closest<HTMLElement>("[aria-invalid]");
-    if (!el) return;
-    document.getElementById(el.getAttribute("aria-describedby") ?? "")?.remove();
-    el.removeAttribute("aria-invalid");
-    el.removeAttribute("aria-describedby");
+    if (el) unmarkField(el);
   };
   document.addEventListener("input", clear);
   $("camp-buttons").addEventListener("click", clear);
@@ -750,7 +762,15 @@ window.addEventListener("DOMContentLoaded", async () => {
     }
   });
   $("reference-fields").addEventListener("input", showAnchorLabel);
-  installCapture({ route: () => latest?.route.camps ?? [], changed: showAnchorLabel });
+  installCapture({
+    route: () => latest?.route.camps ?? [],
+    // A key press fills the fields without an input event: what it wrote is
+    // a new value, so the marks of refused fields go.
+    changed: () => {
+      clearFieldErrors($("reference-form"));
+      showAnchorLabel();
+    },
+  });
   $("reference-cancel").addEventListener("click", () => setEditing(null));
   installReferenceEdit();
   $("reference-trial-form").addEventListener("submit", async (e) => {

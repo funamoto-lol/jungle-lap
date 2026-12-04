@@ -704,8 +704,9 @@ section .error {
   color: var(--text);
 }
 
+/* The "!" is seen, not read: the line is the field's description. */
 .field-error::before {
-  content: "! ";
+  content: "! " / "";
   color: var(--status-error);
   font-weight: 700;
 }

@@ -398,6 +398,12 @@ impl From<&str> for FormError {
     }
 }
 
+/// Seconds as a game clock, "1:42.3" (DESIGN.md「時刻と数字の書き方」).
+fn clock_text(seconds: f64) -> String {
+    let tenths = (seconds * 10.0).round() as u64;
+    format!("{}:{:02}.{}", tenths / 600, tenths / 10 % 60, tenths % 10)
+}
+
 /// Parses "1:42.3", "01:42", or "102.3" into seconds.
 pub fn parse_clock(text: &str) -> Result<f64, String> {
     let text = text.trim();
@@ -437,10 +443,15 @@ pub fn parse_reference_times(
         .enumerate()
         .map(|(i, t)| parse_clock(t).map_err(|e| FormError::at(Field::Kill { index: i }, e)))
         .collect::<Result<Vec<_>, _>>()?;
+    // The later field is marked, but the typo may be in the earlier one: the
+    // line says the earlier value, so either can be seen to be the wrong one.
     if let Some(i) = kills.windows(2).position(|w| w[1] <= w[0]) {
         return Err(FormError::at(
             Field::Kill { index: i + 1 },
-            "前のキャンプの撃破より後の時刻にしてください",
+            format!(
+                "前のキャンプの撃破（{}）より後の時刻にしてください",
+                clock_text(kills[i])
+            ),
         ));
     }
     let starts = starts
@@ -901,9 +912,11 @@ mod tests {
             parse_reference_times(&strings(&["1:20", "1:40", "1:30"]), &blank),
             Err(FormError::at(
                 Field::Kill { index: 2 },
-                "前のキャンプの撃破より後の時刻にしてください"
+                "前のキャンプの撃破（1:40.0）より後の時刻にしてください"
             ))
         );
+        assert_eq!(clock_text(59.96), "1:00.0");
+        assert_eq!(clock_text(166.0), "2:46.0");
         assert_eq!(
             parse_reference_times(&strings(&["1:20", "1:40"]), &strings(&["", "1:41"])),
             Err(FormError::at(
