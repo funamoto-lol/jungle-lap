@@ -119,7 +119,7 @@
         </ul>
         <h4>湧く前の撃破の除外</h4>
         <p>
-          キャンプが湧く前のゴールドの増加（リセット直後の購入の取り消しや売却）は、撃破にしない。前の版で記録された湧く前の撃破は、表と集計でその撃破から先を数えず、「これまでの試行」に「誤検出を除外」と出す。そうした試行はお手本にできない。
+          キャンプが湧く前のゴールドの増加（リセット直後の購入の取り消しや売却）は、撃破にしない。前の版で記録された湧く前の撃破は、表と集計でその撃破から先を数えず、「これまでの試行」に「湧く前の撃破を除外」と出す。そうした試行はお手本にできない。
         </p>
       </section>
 
@@ -191,7 +191,7 @@
           <li><strong>中断した試行</strong>：既定は完走だけを数える。「中断した試行も到達したキャンプまで含める」をチェックすると、中断した試行も倒したキャンプまで数える。表の各キャンプの件数は、そのキャンプまで来た試行の数になる。</li>
         </ul>
         <p>
-          「直近 N 回」は、いま数えている試行の新しい方から N 件である。完走だけなら完走から、中断を含めるなら完走と中断を合わせて数える。有効な撃破のない試行（湧く前の撃破しかない試行）と計測中の試行は数えない。
+          「直近 N 回」は、いま数えている試行の新しい方から N 件である。完走だけなら完走から、中断を含めるなら完走と中断を合わせて数える。有効な撃破のない試行（湧く前の撃破しかない試行）と計測中の試行は数えない。表の上の文の「集計から外した」「湧く前の撃破がある」の件数も、その N 件の一番古い試行から後だけを数える。
         </p>
         <h4>練習の回し方</h4>
         <ol>
@@ -297,10 +297,11 @@
 
     <main>
       <section id="group-now" tabindex="-1">
-        <!-- The name of the first part, for screen readers' list of headings
-             (振り返る and 準備 show theirs; いま is the top of the page). -->
-        <span class="visually-hidden" role="heading" aria-level="2">いま</span>
-        <h2 id="trial-title">現在の試行</h2>
+        <!-- Headings: the three parts are h2, their sections h3, and the
+             headings inside a section h4. いま names the first part only for
+             screen readers' list of headings (it is the top of the page). -->
+        <h2 class="visually-hidden">いま</h2>
+        <h3 id="trial-title">現在の試行</h3>
         <div id="current"></div>
         <div id="current-actions" class="actions">
           <button id="split" type="button">手動で区切る</button>
@@ -309,17 +310,17 @@
       </section>
 
       <div id="group-review" class="page-group">
-        <span class="page-group-name" role="heading" aria-level="2">振り返る</span>
+        <h2 class="page-group-name">振り返る</h2>
         <a href="#group-now">↑ いま</a>
         <a href="#group-prep">↓ 準備</a>
       </div>
       <section>
-        <h2>これまでの試行</h2>
+        <h3>これまでの試行</h3>
         <div id="history"></div>
       </section>
 
       <section id="stats">
-        <h2>集計</h2>
+        <h3>集計</h3>
         <div class="actions">
           <label>チャンピオン <select id="stats-champion"></select></label>
           <label>期間 <select id="stats-period"></select></label>
@@ -331,7 +332,7 @@
       </section>
 
       <section id="trend">
-        <h2>推移</h2>
+        <h3>推移</h3>
         <div class="actions">
           <label title="ヘッダーのルートとは別に選べる">推移のルート <select id="trend-route"></select></label>
           <label>チャンピオン <select id="trend-champion"></select></label>
@@ -342,7 +343,7 @@
       </section>
 
       <section id="review">
-        <h2>録画で見直す</h2>
+        <h3>録画で見直す</h3>
         <div class="actions">
           <select id="review-trial"></select>
           <button id="review-refresh" type="button" title="試行と録画を読み直す">読み直す</button>
@@ -395,16 +396,16 @@
       </section>
 
       <div id="group-prep" class="page-group">
-        <span class="page-group-name" role="heading" aria-level="2">準備</span>
+        <h2 class="page-group-name">準備</h2>
         <a href="#group-now">↑ いま</a>
         <a href="#group-review">↑ 振り返る</a>
       </div>
       <section>
-        <h2>お手本</h2>
-        <h3>このルートのお手本</h3>
+        <h3>お手本</h3>
+        <h4>このルートのお手本</h4>
         <ul id="reference-list" class="route-list"></ul>
         <p id="reference-list-empty" class="hint" hidden>このルートのお手本はまだない。下の欄に時刻を入れるか、完走した試行から作る。</p>
-        <h3 id="reference-form-title" tabindex="-1">お手本を作る</h3>
+        <h4 id="reference-form-title" tabindex="-1">お手本を作る</h4>
         <p id="reference-editing" class="editing" hidden>
           <span id="reference-editing-text"></span>
           <button id="reference-cancel" type="button">キャンセル</button>
@@ -466,7 +467,7 @@
             <span class="error-text"></span><button type="button" class="link error-close">閉じる</button>
           </div>
         </form>
-        <h3>この試行をお手本にする</h3>
+        <h4>この試行をお手本にする</h4>
         <p class="hint">
           完走した試行の撃破と殴り始めとチャンピオンをお手本にする。殴り始めは、録画で印を打ったキャンプは印、ほかは被弾開始を使う。
         </p>
@@ -481,12 +482,12 @@
       </section>
 
       <section>
-        <h2>ルート</h2>
+        <h3>ルート</h3>
         <p class="hint">
           作ったルートは、名前をいつでも変えられる。順番を直す・消すは、そのルートの試行とお手本がないときだけできる（組み込みのルートは変えられない）。
         </p>
         <ul id="route-list" class="route-list"></ul>
-        <h3 id="route-form-title">ルートを作る</h3>
+        <h4 id="route-form-title">ルートを作る</h4>
         <form id="route-form">
           <p id="route-editing" class="editing" hidden>
             <span id="route-editing-text"></span>

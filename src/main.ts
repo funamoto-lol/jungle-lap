@@ -153,10 +153,14 @@ function keptKills(t: TrialView): number {
   return t.kills.length - t.ignored_kills;
 }
 
-/** Says why a trial's table stops early: a kill recorded before its camp spawned. */
+/**
+ * Says why a trial's table stops early: a kill recorded before its camp
+ * spawned. The words say what was left out; no count, since `ignored_kills`
+ * also has the kills after the early one.
+ */
 function earlyKillNote(t: TrialView): string {
   if (t.ignored_kills === 0) return "";
-  return `<span class="gap" title="キャンプが湧く前（0:55、グロンプは 1:07）の撃破 ${t.ignored_kills} 件は、ショップの返金などを撃破と誤検出したもの。その撃破から先は表と集計に入れない">誤検出を除外</span>`;
+  return `<span class="gap" title="キャンプが湧く前（0:55、グロンプは 1:07）の撃破は、ショップの返金などを撃破と誤検出したもの。その撃破から先（${t.ignored_kills} 件）は表と集計に入れない">湧く前の撃破を除外</span>`;
 }
 
 /** The "集計外" mark in a history entry's summary; the switch is inside the entry. */
@@ -403,8 +407,8 @@ function renderTrend(s: Snapshot) {
     trend.trials.length === 0
       ? `<p class="hint">${
           filter.champion === "all"
-            ? "このルートで完走した試行がまだない（練習ツールでフルクリアすると出る）。"
-            : "このルートとチャンピオンで完走した試行がまだない（チャンピオンを「すべて」にすると、ほかの試行も出る）。"
+            ? "このルートで完走した試行がまだない。練習ツールでフルクリアすると出る。"
+            : "このルートとチャンピオンで完走した試行がまだない。チャンピオンを「すべて」にすると、ほかの試行も出る。"
         }</p>`
       : `${trendTiles(trend)}${trendNote(trend, filter.n)}<div class="trend-chart-box">${trendChart(trend, width)}</div>${
           trend.counted ? `<p class="legend">横は回、縦はクリアタイム。点を押すと試行を開く。</p>` : ""
