@@ -21,8 +21,8 @@ use tauri_plugin_opener::OpenerExt;
 use capture::{RecordStatus, Recorder, TimelineSample};
 use compare::{Breakdown, Loss, SplitRow, biggest_loss, breakdown, trial_rows};
 use model::{
-    Camp, Reference, Route, Trial, manual_sources, parse_champion, parse_reference_times,
-    parse_reference_video, youtube_url_at, youtube_video_id,
+    Camp, Field, FormError, Reference, Route, Trial, manual_sources, parse_champion,
+    parse_reference_times, parse_reference_video, youtube_url_at, youtube_video_id,
 };
 use stats::{Stats, StatsFilter, local_day_start, route_stats};
 use store::{RouteUse, Store};
@@ -485,11 +485,13 @@ impl App {
 
 type Shared<'a> = State<'a, Mutex<App>>;
 
-fn with_app<T>(
+/// Runs `f` on the app and returns the snapshot after it. The error is a
+/// `String`, or a `FormError` for the commands of a form (it names the field).
+fn with_app<T, E: From<String>>(
     app: &Shared,
-    f: impl FnOnce(&mut App) -> Result<T, String>,
-) -> Result<Snapshot, String> {
-    let mut app = app.lock().map_err(|e| e.to_string())?;
+    f: impl FnOnce(&mut App) -> Result<T, E>,
+) -> Result<Snapshot, E> {
+    let mut app = app.lock().map_err(|e| E::from(e.to_string()))?;
     f(&mut app)?;
     Ok(app.snapshot())
 }
@@ -569,11 +571,20 @@ fn select_route(app: Shared, route_id: String) -> Result<Snapshot, String> {
 }
 
 #[tauri::command]
-fn save_route(app: Shared, name: String, camps: Vec<Camp>) -> Result<Snapshot, String> {
+fn save_route(app: Shared, name: String, camps: Vec<Camp>) -> Result<Snapshot, FormError> {
     with_app(&app, |a| {
         let name = name.trim().to_string();
-        if name.is_empty() || camps.is_empty() {
-            return Err("ルート名とキャンプを 1 つ以上入れてください".into());
+        if camps.is_empty() {
+            return Err(FormError::at(
+                Field::RouteCamps,
+                "キャンプを回る順に 1 つ以上押してください",
+            ));
+        }
+        if name.is_empty() {
+            return Err(FormError::at(
+                Field::RouteName,
+                "ルートの名前を入れてください",
+            ));
         }
         let route = Route {
             id: format!("custom-{}", now_ms()),
@@ -643,7 +654,7 @@ struct ReferenceForm {
 
 /// Saves a typed-in reference for the active route and selects it.
 #[tauri::command]
-fn save_reference(app: Shared, form: ReferenceForm) -> Result<Snapshot, String> {
+fn save_reference(app: Shared, form: ReferenceForm) -> Result<Snapshot, FormError> {
     with_app(&app, |a| {
         let route = a.store.active_route();
         if form.times.len() != route.camps.len() {
@@ -692,7 +703,7 @@ fn reference_from_trial(app: Shared, trial_id: u64, name: String) -> Result<Snap
 /// Overwrites a saved reference with the form and selects it; its id and
 /// route stay.
 #[tauri::command]
-fn update_reference(app: Shared, id: String, form: ReferenceForm) -> Result<Snapshot, String> {
+fn update_reference(app: Shared, id: String, form: ReferenceForm) -> Result<Snapshot, FormError> {
     with_app(&app, |a| {
         a.store.update_reference(
             &id,

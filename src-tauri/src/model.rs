@@ -352,6 +352,52 @@ pub fn parse_champion(text: &str) -> Option<String> {
     }
 }
 
+/// The form field a refused input is in, so the page can mark that field and
+/// say the reason under it (DESIGN.md「エラー」). `index` is the camp's place
+/// in the form, from 0.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Field {
+    Kill { index: usize },
+    Start { index: usize },
+    VideoUrl,
+    VideoAnchor,
+    RouteName,
+    RouteCamps,
+}
+
+/// Why a form was refused, and the field it is about when it is one field.
+/// The message reads on its own under that field, so it does not name it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct FormError {
+    pub message: String,
+    pub field: Option<Field>,
+}
+
+impl FormError {
+    pub fn at(field: Field, message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            field: Some(field),
+        }
+    }
+}
+
+impl From<String> for FormError {
+    fn from(message: String) -> Self {
+        Self {
+            message,
+            field: None,
+        }
+    }
+}
+
+impl From<&str> for FormError {
+    fn from(message: &str) -> Self {
+        message.to_string().into()
+    }
+}
+
 /// Parses "1:42.3", "01:42", or "102.3" into seconds.
 pub fn parse_clock(text: &str) -> Result<f64, String> {
     let text = text.trim();
@@ -380,36 +426,42 @@ pub fn parse_clock(text: &str) -> Result<f64, String> {
 pub fn parse_reference_times(
     kills: &[String],
     starts: &[String],
-) -> Result<(Vec<f64>, Vec<Option<f64>>), String> {
+) -> Result<(Vec<f64>, Vec<Option<f64>>), FormError> {
     if starts.len() != kills.len() {
         return Err("キャンプの数だけ時刻を入れてください".into());
     }
-    // Errors name the field: which camp (in the form's order) and which time.
-    let at = |i: usize, what: &'static str| {
-        move |e: String| format!("{} つ目のキャンプの{what}: {e}", i + 1)
-    };
+    // Each error is about one field: which camp (in the form's order) and
+    // which time.
     let kills = kills
         .iter()
         .enumerate()
-        .map(|(i, t)| parse_clock(t).map_err(at(i, "撃破")))
+        .map(|(i, t)| parse_clock(t).map_err(|e| FormError::at(Field::Kill { index: i }, e)))
         .collect::<Result<Vec<_>, _>>()?;
-    if kills.windows(2).any(|w| w[1] <= w[0]) {
-        return Err("撃破時刻はキャンプの順に増えていく必要があります".into());
+    if let Some(i) = kills.windows(2).position(|w| w[1] <= w[0]) {
+        return Err(FormError::at(
+            Field::Kill { index: i + 1 },
+            "前のキャンプの撃破より後の時刻にしてください",
+        ));
     }
     let starts = starts
         .iter()
         .enumerate()
         .map(|(i, t)| match t.trim() {
             "" => Ok(None),
-            t => parse_clock(t).map(Some).map_err(at(i, "殴り始め")),
+            t => parse_clock(t)
+                .map(Some)
+                .map_err(|e| FormError::at(Field::Start { index: i }, e)),
         })
         .collect::<Result<Vec<_>, _>>()?;
-    if starts
+    if let Some(i) = starts
         .iter()
         .zip(&kills)
-        .any(|(s, &k)| s.is_some_and(|s| s > k))
+        .position(|(s, &k)| s.is_some_and(|s| s > k))
     {
-        return Err("殴り始めは、そのキャンプの撃破より前にしてください".into());
+        return Err(FormError::at(
+            Field::Start { index: i },
+            "このキャンプの撃破より前の時刻にしてください",
+        ));
     }
     Ok((kills, starts))
 }
@@ -522,15 +574,19 @@ pub fn parse_video_time(text: &str) -> Result<f64, String> {
 pub fn parse_reference_video(
     url: &str,
     anchor: &str,
-) -> Result<(Option<String>, Option<f64>), String> {
+) -> Result<(Option<String>, Option<f64>), FormError> {
     if url.trim().is_empty() {
         return Ok((None, None));
     }
-    let id = youtube_video_id(url)?;
+    let id = youtube_video_id(url).map_err(|e| FormError::at(Field::VideoUrl, e))?;
     if anchor.trim().is_empty() {
-        return Err("最初のキャンプを殴り始めた場面が動画の何秒かを入れてください".into());
+        return Err(FormError::at(
+            Field::VideoAnchor,
+            "最初のキャンプを殴り始めた場面が動画の何秒かを入れてください",
+        ));
     }
-    Ok((Some(youtube_url(&id)), Some(parse_video_time(anchor)?)))
+    let anchor = parse_video_time(anchor).map_err(|e| FormError::at(Field::VideoAnchor, e))?;
+    Ok((Some(youtube_url(&id)), Some(anchor)))
 }
 
 #[cfg(test)]
@@ -825,16 +881,74 @@ mod tests {
     #[test]
     fn reference_time_errors_name_the_field_and_quote_the_value() {
         let strings = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let blank = strings(&["", "", ""]);
         assert_eq!(
-            parse_reference_times(
-                &strings(&["1:20", "1:40", "1:6x.2"]),
-                &strings(&["", "", ""])
-            ),
-            Err("3 つ目のキャンプの撃破: 「1:6x.2」は時刻として読めません（例: 1:42.3）".into())
+            parse_reference_times(&strings(&["1:20", "1:40", "1:6x.2"]), &blank),
+            Err(FormError::at(
+                Field::Kill { index: 2 },
+                "「1:6x.2」は時刻として読めません（例: 1:42.3）"
+            ))
         );
         assert_eq!(
             parse_reference_times(&strings(&["1:20"]), &strings(&["x"])),
-            Err("1 つ目のキャンプの殴り始め: 「x」は時刻として読めません（例: 1:42.3）".into())
+            Err(FormError::at(
+                Field::Start { index: 0 },
+                "「x」は時刻として読めません（例: 1:42.3）"
+            ))
+        );
+        // Out of order: the kill that is not after the one before it.
+        assert_eq!(
+            parse_reference_times(&strings(&["1:20", "1:40", "1:30"]), &blank),
+            Err(FormError::at(
+                Field::Kill { index: 2 },
+                "前のキャンプの撃破より後の時刻にしてください"
+            ))
+        );
+        assert_eq!(
+            parse_reference_times(&strings(&["1:20", "1:40"]), &strings(&["", "1:41"])),
+            Err(FormError::at(
+                Field::Start { index: 1 },
+                "このキャンプの撃破より前の時刻にしてください"
+            ))
+        );
+        // A count that does not match the route is no one field.
+        assert_eq!(
+            parse_reference_times(&strings(&["1:20"]), &strings(&[])).map_err(|e| e.field),
+            Err(None)
+        );
+    }
+
+    #[test]
+    fn reference_video_errors_name_the_url_or_the_anchor() {
+        let field = |url, anchor| parse_reference_video(url, anchor).map_err(|e| e.field);
+        assert_eq!(
+            field("https://vimeo.com/1", "1:00"),
+            Err(Some(Field::VideoUrl))
+        );
+        assert_eq!(
+            field("https://youtu.be/dQw4w9WgXcQ", ""),
+            Err(Some(Field::VideoAnchor))
+        );
+        assert_eq!(
+            field("https://youtu.be/dQw4w9WgXcQ", "x"),
+            Err(Some(Field::VideoAnchor))
+        );
+    }
+
+    #[test]
+    fn form_errors_reach_the_page_as_message_and_field() {
+        let json = |e: &FormError| serde_json::to_string(e).unwrap();
+        assert_eq!(
+            json(&FormError::at(Field::Kill { index: 2 }, "m")),
+            r#"{"message":"m","field":{"kind":"kill","index":2}}"#
+        );
+        assert_eq!(
+            json(&FormError::at(Field::VideoUrl, "m")),
+            r#"{"message":"m","field":{"kind":"video_url"}}"#
+        );
+        assert_eq!(
+            json(&FormError::from("m")),
+            r#"{"message":"m","field":null}"#
         );
     }
 

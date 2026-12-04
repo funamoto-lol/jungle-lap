@@ -25,13 +25,33 @@ const ACTIONS: Record<string, string> = {
 };
 
 /**
- * "お手本を保存できませんでした。時刻として読めません: …（例: 1:42.3）". The
- * reason from the backend already says what to do; a reason without its own
- * full stop gets one.
+ * The form field a refused input is in. Mirrors `Field` in
+ * src-tauri/src/model.rs; `index` is the camp's place in the form, from 0.
+ */
+export type Field =
+  | { kind: "kill" | "start"; index: number }
+  | { kind: "video_url" | "video_anchor" | "route_name" | "route_camps" };
+
+/**
+ * The backend's reason and, for a form's command (a `FormError`), the field
+ * it is about. Other commands fail with a plain string.
+ */
+export function errorParts(error: unknown): { reason: string; field: Field | null } {
+  if (error !== null && typeof error === "object" && "message" in error) {
+    const { message, field } = error as { message: unknown; field?: Field | null };
+    return { reason: String(message).trim(), field: field ?? null };
+  }
+  return { reason: String(error).replace(/^Error:\s*/, "").trim(), field: null };
+}
+
+/**
+ * "お手本を保存できませんでした。「1:6x.2」は時刻として読めません（例: 1:42.3）".
+ * The reason from the backend already says what to do; a reason without its
+ * own full stop gets one.
  */
 export function errorMessage(command: string, error: unknown): string {
   const action = ACTIONS[command] ?? "操作できませんでした";
-  const reason = String(error).replace(/^Error:\s*/, "").trim();
+  const { reason } = errorParts(error);
   if (!reason) return `${action}。もう一度試してください。`;
   return `${action}。${reason}${/[。）)]$/.test(reason) ? "" : "。"}`;
 }
