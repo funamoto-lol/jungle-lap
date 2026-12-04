@@ -3,6 +3,7 @@ mod compare;
 mod live;
 mod migrate;
 mod model;
+mod placement;
 mod recording;
 mod review;
 mod stats;
@@ -826,7 +827,18 @@ async fn poll(handle: AppHandle) {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        // Saves the window as it was on closing; it is restored (and checked
+        // to fit a screen) in setup below, not as the plugin would.
+        .plugin(
+            tauri_plugin_window_state::Builder::default()
+                .with_state_flags(placement::FLAGS)
+                .skip_initial_state("main")
+                .build(),
+        )
         .setup(|app| {
+            if let Some(window) = app.get_webview_window("main") {
+                placement::place(&window)?;
+            }
             let data_dir = app.path().app_data_dir()?;
             // Data saved as Jungle Clear lives under the old identifier.
             if let Some(old) = data_dir.parent().map(|p| p.join(migrate::OLD_IDENTIFIER))

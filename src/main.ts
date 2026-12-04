@@ -821,12 +821,17 @@ window.addEventListener("DOMContentLoaded", async () => {
   // toggling the entry, and close it once one of its actions is chosen.
   // A press outside an open "…" menu only closes the menu: the click that
   // follows must not also open the trial under the pointer (Kiba's Windows
-  // check of e5b44f5). Light dismiss closes the menu on pointerdown.
+  // check of e5b44f5). Light dismiss closes the menu around pointerdown, and
+  // whether before or after this listener runs is the browser's to choose:
+  // `openMenu` follows the `toggle` event, which comes in a later task, so it
+  // still names the menu during the pointerdown that closes it.
+  let openMenu: HTMLElement | null = null;
+  const openAtPress = (menu: Element | null) => !!menu && (menu.matches(":popover-open") || menu === openMenu);
   let swallowClick = false;
   document.addEventListener(
     "pointerdown",
     (e) => {
-      const open = document.querySelector(".row-menu:popover-open");
+      const open = document.querySelector(".row-menu:popover-open") ?? (openMenu?.isConnected ? openMenu : null);
       const target = e.target as HTMLElement;
       swallowClick = !!open && !open.contains(target) && !target.closest("button[data-row-menu]") && !!target.closest("summary");
     },
@@ -848,7 +853,7 @@ window.addEventListener("DOMContentLoaded", async () => {
     "pointerdown",
     (e) => {
       const toggle = (e.target as HTMLElement).closest<HTMLElement>("button[data-row-menu]");
-      if (toggle) toggle.dataset.wasOpen = String(!!document.getElementById(toggle.dataset.rowMenu!)?.matches(":popover-open"));
+      if (toggle) toggle.dataset.wasOpen = String(openAtPress(document.getElementById(toggle.dataset.rowMenu!)));
     },
     true,
   );
@@ -858,7 +863,11 @@ window.addEventListener("DOMContentLoaded", async () => {
     (e) => {
       const menu = e.target as HTMLElement;
       if (!menu.classList?.contains("row-menu")) return;
-      const open = menu.matches(":popover-open");
+      // The event comes a task later: read the state it was fired for, not
+      // the menu's state now (it may have closed again since).
+      const open = (e as ToggleEvent).newState === "open";
+      if (open) openMenu = menu;
+      else if (openMenu === menu) openMenu = null;
       $("history").querySelector(`button[data-row-menu="${menu.id}"]`)?.setAttribute("aria-expanded", String(open));
     },
     true,

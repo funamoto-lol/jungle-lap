@@ -1060,13 +1060,15 @@ button.link {
 
 /* Open right under its "…" (CSS anchor positioning; WebView2 is current
    Chromium). Without it, the popover's default: the middle of the window.
-   Near the bottom of the window it flips above. */
+   Near the bottom of the window it flips above. Chromium 125-127 (a WebView2
+   runtime that has not updated) knows the flip by its first name only. */
 @supports (anchor-name: --a) {
   .row-menu:popover-open {
     inset: auto;
     top: anchor(bottom);
     right: anchor(right);
     margin: 4px 0;
+    position-try-options: flip-block;
     position-try-fallbacks: flip-block;
   }
 }
