@@ -298,7 +298,7 @@ export function segmentTable(trend: Trend, routeCamps: Camp[]): string {
       : hasRef
         ? `<p class="legend">どの差も 0.5 秒以下は誤差として灰色。赤と緑は「直近−お手本」だけで、「最初から」は自分どうしの差なので色を付けない。</p>`
         : `<p class="legend">0.5 秒以下は誤差として灰色。</p>`;
-  return `<h3>区間ごとの変化</h3>${nextSegment(trend, routeCamps)}<div class="table-scroll"><table class="trend-segments">
+  return `<h4>区間ごとの変化</h4>${nextSegment(trend, routeCamps)}<div class="table-scroll"><table class="trend-segments">
     <thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>${legend}`;
 }
 

@@ -357,8 +357,12 @@ main > section {
   scroll-margin-top: 400px;
 }
 
+/* The part's name is its h2, but reads as a quiet label above the sections. */
 .page-group-name {
+  margin: 0;
   color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
   font-weight: 600;
 }
 
@@ -403,7 +407,9 @@ section {
   padding: 12px 16px;
 }
 
-h2 {
+/* A dialog's title and a section's heading (h3 under the part's h2). */
+h2,
+main section > h3 {
   font-size: var(--text-lg);
   line-height: var(--leading-lg);
   font-weight: 600;
@@ -581,7 +587,9 @@ td.sub {
   border-radius: 6px;
 }
 
-h3 {
+/* Headings inside a section (h4), and the guide's chapters. */
+h3,
+h4 {
   font-size: var(--text-md);
   font-weight: 600;
   margin: 16px 0 4px;
