@@ -97,7 +97,11 @@ export function countLine(stats: Stats, filter: StatsFilter): string {
     typeof filter.period !== "string" ? `直近 ${filter.period.last} 回の` : filter.period === "today" ? "今日の" : "";
   const aborted = filter.include_aborted ? `、中断 ${stats.aborted} 件（到達したキャンプまで）` : "";
   const excluded = stats.excluded ? `集計から外した ${stats.excluded} 件は数え` : "";
-  const early = stats.early_kills ? `湧く前の撃破（誤検出）がある ${stats.early_kills} 件は、その撃破から先を数えない。` : "";
+  // Named as on the trial's badge. Counting completed trials only, such a
+  // trial is never completed, so it is left out whole.
+  const early = stats.early_kills
+    ? `湧く前の撃破がある ${stats.early_kills} 件は${filter.include_aborted ? "、その撃破から先を" : ""}数えない。`
+    : "";
   const left = excluded && early ? `${excluded}ず、${early}` : excluded ? `${excluded}ない。` : early;
   return `<p class="hint">${period}完走 ${completed} 件${aborted}を集計。${left}</p>`;
 }
@@ -109,7 +113,9 @@ export function countLine(stats: Stats, filter: StatsFilter): string {
 function totalTiles(rows: CampStats[], hasRef: boolean): string {
   const last = rows[rows.length - 1];
   const total = last?.kill;
-  if (!total) return `<p class="hint">総合タイムは、最後のキャンプまで来た試行があると出る。</p>`;
+  // Only aborted trials are counted here (a completed one reaches the last
+  // camp): why it is empty, then what to do (DESIGN.md「空の状態」).
+  if (!total) return `<p class="hint">総合タイムを出せる、最後のキャンプまで来た試行がない。フルクリアすると出る。</p>`;
   const vsRef = (d: number | null) => (hasRef ? [`お手本差 ${delta(d)}`] : []);
   const tiles = [
     tile(`平均（${total.count} 件）`, clock(total.mean), [...vsRef(last.kill_mean_delta), `ばらつき ${spread(total, true)}`]),

@@ -117,11 +117,22 @@ test("the count line names the period in one or two sentences (the details are i
   assert.match(countLine(stats(), { ...filter, period: { last: 10 } }), /^<p class="hint">直近 10 回の完走 3 件を集計。/);
   assert.match(countLine(stats(), { ...filter, period: "today" }), /^<p class="hint">今日の完走 3 件を集計。/);
   const both = countLine(stats({ excluded: 1, early_kills: 2 }), filter);
-  assert.equal(both, `<p class="hint">完走 3 件を集計。集計から外した 1 件は数えず、湧く前の撃破（誤検出）がある 2 件は、その撃破から先を数えない。</p>`);
+  assert.equal(both, `<p class="hint">完走 3 件を集計。集計から外した 1 件は数えず、湧く前の撃破がある 2 件は数えない。</p>`);
   assert.equal(both.match(/。/g)?.length, 2);
 });
 
 test("trials with a kill before its camp spawned are named", () => {
   assert.doesNotMatch(statsBody(stats(), filter), /湧く前/);
-  assert.match(statsBody(stats({ early_kills: 3 }), filter), /湧く前の撃破（誤検出）がある 3 件は、その撃破から先を数えない/);
+  // Named as on the trial's badge. Completed only: such a trial is left out
+  // whole; with aborted ones, it counts up to that kill.
+  assert.match(statsBody(stats({ early_kills: 3 }), filter), /湧く前の撃破がある 3 件は数えない。/);
+  assert.match(
+    statsBody(stats({ trials: 5, aborted: 2, early_kills: 3 }), { ...filter, include_aborted: true }),
+    /湧く前の撃破がある 3 件は、その撃破から先を数えない。/,
+  );
+});
+
+test("an overall time without a trial at the last camp says why, then what to do", () => {
+  const rows = stats().rows.map((r, i, all) => (i === all.length - 1 ? { ...r, kill: null } : r));
+  assert.match(statsBody({ ...stats(), rows }, filter), /最後のキャンプまで来た試行がない。フルクリアすると出る。/);
 });
