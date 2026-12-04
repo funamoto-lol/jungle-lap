@@ -160,23 +160,39 @@ pub fn route_stats(
             Period::All | Period::Last(_) => true,
         })
         .collect();
-    // Trials left out by hand count nowhere, not even in "last n".
-    let excluded = chosen.iter().filter(|t| t.excluded).count();
-    let chosen: Vec<&Trial> = chosen.into_iter().filter(|t| !t.excluded).collect();
     // A trial with a kill before its camp spawned counts only up to that kill:
     // as an aborted trial when it reached a camp before it, else not at all.
     let reached = |t: &Trial| t.spawned_kills(camps);
     let completed = |t: &Trial| t.status == TrialStatus::Completed && reached(t) == t.kills.len();
-    let early_kills = chosen.iter().filter(|t| reached(t) < t.kills.len()).count();
+    // Trials left out by hand count nowhere, not even in "last n".
     let mut counted: Vec<&Trial> = chosen
-        .into_iter()
+        .iter()
+        .copied()
+        .filter(|t| !t.excluded)
         .filter(|t| completed(t) || (filter.include_aborted && reached(t) > 0))
         .collect();
     // "Last n" counts the trials kept so far: completed ones, plus the
     // aborted ones when they are included.
-    if let Period::Last(n) = filter.period {
-        counted.drain(..counted.len().saturating_sub(n as usize));
+    let mut window = &chosen[..];
+    if let Period::Last(n) = filter.period
+        && counted.len() >= n as usize
+    {
+        counted.drain(..counted.len() - n as usize);
+        // What was left out is told for the same n trials: from the oldest
+        // one counted on, so "直近 10 回の完走 10 件" is not followed by
+        // trials from before them.
+        if let Some(start) = counted
+            .first()
+            .and_then(|first| chosen.iter().position(|t| std::ptr::eq(*t, *first)))
+        {
+            window = &chosen[start..];
+        }
     }
+    let excluded = window.iter().filter(|t| t.excluded).count();
+    let early_kills = window
+        .iter()
+        .filter(|t| !t.excluded && reached(t) < t.kills.len())
+        .count();
 
     let splits: Vec<_> = counted.iter().map(|t| trial_rows(camps, t, None)).collect();
     let ref_rows = reference.map(|r| {
@@ -613,6 +629,47 @@ mod tests {
         // Trial 3 has no real kill, so the latest two are trials 1 and 2.
         assert_eq!((s.trials, s.aborted, s.early_kills), (2, 1, 1));
         assert_eq!(s.rows[0].kill.map(|k| (k.count, k.best)), Some((2, 60.0)));
+    }
+
+    #[test]
+    fn last_n_tells_what_was_left_out_of_the_same_n_trials() {
+        let early = |id| {
+            let mut t = trial(id, &[40.0, 99.0, 121.0], None);
+            t.status = TrialStatus::Aborted;
+            t
+        };
+        let excluded = |id| {
+            let mut t = trial(id, &[78.0, 99.0, 121.0], None);
+            t.excluded = true;
+            t
+        };
+        // Older than the last two: one excluded, one with an early kill.
+        // Inside them: one of each, between and after the counted trials.
+        let trials = [
+            excluded(1),
+            early(2),
+            trial(3, &[78.0, 99.0, 121.0], None),
+            trial(4, &[80.0, 101.0, 124.0], None),
+            excluded(5),
+            trial(6, &[79.0, 100.0, 122.0], None),
+            early(7),
+        ];
+        let by = |period| {
+            stats(
+                &trials,
+                &StatsFilter {
+                    period,
+                    ..StatsFilter::default()
+                },
+            )
+        };
+        let last = by(Period::Last(2));
+        assert_eq!((last.trials, last.excluded, last.early_kills), (2, 1, 1));
+        // With fewer counted trials than n, every trial is inside the window.
+        let few = by(Period::Last(10));
+        assert_eq!((few.trials, few.excluded, few.early_kills), (3, 2, 2));
+        let all = by(Period::All);
+        assert_eq!((all.trials, all.excluded, all.early_kills), (3, 2, 2));
     }
 
     #[test]
