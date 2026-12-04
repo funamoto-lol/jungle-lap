@@ -108,7 +108,8 @@ test("travel and fight say how many trials they come from", () => {
 
 test("aborted trials are counted in the header line only when included", () => {
   assert.match(statsBody(stats({ trials: 5, aborted: 2 }), { ...filter, include_aborted: true }), /完走 3 件、中断 2 件/);
-  assert.match(statsBody(stats({ trials: 0 }), filter), /完走した試行がない/);
+  // Why it is empty, then what to do, a sentence each (DESIGN.md「空の状態」).
+  assert.match(statsBody(stats({ trials: 0 }), filter), /完走した試行がない。絞り込みを変えるか、練習ツールでフルクリアすると出る。/);
 });
 
 test("the count line names the period in one or two sentences (the details are in the guide)", () => {

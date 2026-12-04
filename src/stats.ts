@@ -131,7 +131,8 @@ function variableLine(stats: Stats): string {
 
 export function statsBody(stats: Stats, filter: StatsFilter): string {
   if (stats.trials === 0) {
-    return `<p class="hint">絞り込みに合う${filter.include_aborted ? "" : "完走した"}試行がない（絞り込みを変えるか、練習ツールでフルクリアすると出る）。</p>`;
+    // Why it is empty, then what to do, a sentence each (DESIGN.md「空の状態」).
+    return `<p class="hint">絞り込みに合う${filter.include_aborted ? "" : "完走した"}試行がない。絞り込みを変えるか、練習ツールでフルクリアすると出る。</p>`;
   }
   const hasRef = stats.rows.some((r) => r.ref_kill !== null);
   const body = stats.rows

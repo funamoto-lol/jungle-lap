@@ -441,7 +441,7 @@ export function splitTable<R extends SplitRow>(rows: R[], options: SplitTableOpt
     .join("");
   const noRefStarts =
     hasRef && !refStarts
-      ? `<p class="hint">お手本に殴り始めがないので、殴り始めの累計差と移動差・戦闘差は出ない（お手本の一覧の「直す」で殴り始めを入れると出る）</p>`
+      ? `<p class="hint">お手本に殴り始めがないので、殴り始めの累計差と移動差・戦闘差は出ない。お手本の一覧の「直す」で殴り始めを入れると出る。</p>`
       : "";
   return `${breakdownLine(rows, options.breakdown)}${lossLine(rows, options)}${noRefStarts}<div class="table-scroll"><table>
     <thead><tr>
