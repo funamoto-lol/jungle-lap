@@ -6,8 +6,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::capture::RecordSettings;
 use crate::model::{
-    Camp, Reference, Route, Trial, TrialStatus, builtin_routes, manual_sources, parse_champion,
-    parse_reference_times, parse_reference_video,
+    Camp, FormError, Reference, Route, Trial, TrialStatus, builtin_routes, manual_sources,
+    parse_champion, parse_reference_times, parse_reference_video,
 };
 use crate::stats::StatsFilter;
 use crate::tracker::DetectConfig;
@@ -176,7 +176,7 @@ impl Store {
         times: &[String],
         starts: &[String],
         video: (&str, &str),
-    ) -> Result<(), String> {
+    ) -> Result<(), FormError> {
         let index = self
             .references
             .iter()
@@ -606,7 +606,10 @@ mod tests {
         );
         assert_eq!(
             store.update_reference("ref-1", "x".into(), "", &times, &late_start, NO_VIDEO),
-            Err("殴り始めは、そのキャンプの撃破より前にしてください".into())
+            Err(FormError::at(
+                crate::model::Field::Start { index: 0 },
+                "このキャンプの撃破より前の時刻にしてください"
+            ))
         );
         assert_eq!(store, before);
     }

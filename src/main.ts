@@ -24,7 +24,7 @@ import { anchorLabel, parseClock, videoClock } from "./refvideo";
 import { installCapture, resetCapture } from "./captureui";
 import { installTrialEdit } from "./trialedit";
 import { saveThenReset } from "./form";
-import { errorMessage } from "./errors";
+import { type Field, errorMessage, errorParts } from "./errors";
 import { deleteNote, referenceListHtml } from "./referenceedit";
 import { type Route, type RouteUse, installRouteEdit, routeListHtml, routeLocks } from "./routeedit";
 import { type ReviewRequest, lacksRecording, ownVideoRequest, refreshRecorded, trialOwnVideo } from "./ownvideo";
@@ -185,6 +185,7 @@ const referenceInputs = (name: "time" | "start") => [
 
 function setEditing(reference: Reference | null) {
   editingId = reference?.id ?? null;
+  clearFieldErrors($("reference-form"));
   resetCapture();
   $<HTMLInputElement>("reference-name").value = reference?.name ?? "";
   $<HTMLInputElement>("reference-champion").value = reference?.champion ?? "";
@@ -488,19 +489,103 @@ function setStatsFilter(change: Partial<StatsFilter>) {
 /** Where the focus was when each error band opened, to go back to on 閉じる. */
 const focusBeforeError = new WeakMap<HTMLElement, HTMLElement>();
 
+/** The element of a form field the backend refused. */
+function fieldElement(field: Field): HTMLElement | null {
+  switch (field.kind) {
+    case "kill":
+      return referenceInputs("time")[field.index] ?? null;
+    case "start":
+      return referenceInputs("start")[field.index] ?? null;
+    case "video_url":
+      return $("reference-video-url");
+    case "video_anchor":
+      return $("reference-video-anchor");
+    case "route_name":
+      return $("route-name");
+    case "route_camps":
+      return $("camp-buttons");
+  }
+}
+
+let fieldErrorCount = 0;
+
+/** Takes the marks and the lines of refused fields out of `form`. */
+function clearFieldErrors(form: Element) {
+  form.querySelectorAll<HTMLElement>("[aria-invalid]").forEach(unmarkField);
+  form.querySelectorAll(".field-error").forEach((line) => line.remove());
+}
+
+/**
+ * Takes the mark of one refused field away: its line, and the description
+ * on it (and on the camp button the focus went to).
+ */
+function unmarkField(el: HTMLElement) {
+  const id = el.getAttribute("aria-describedby");
+  if (id) {
+    document.getElementById(id)?.remove();
+    document.querySelectorAll(`[aria-describedby="${id}"]`).forEach((d) => d.removeAttribute("aria-describedby"));
+  }
+  el.removeAttribute("aria-invalid");
+}
+
+/**
+ * Says `reason` on a line under the refused field `el` (DESIGN.md「エラー」:
+ * an input error goes under its field), marks it invalid and moves the focus
+ * there; a screen reader reads the line as the field's description.
+ */
+function showFieldError(el: HTMLElement, reason: string) {
+  const line = document.createElement("p");
+  line.className = "field-error";
+  line.id = `field-error-${++fieldErrorCount}`;
+  line.textContent = reason;
+  (el.closest("label") ?? el).after(line);
+  el.setAttribute("aria-invalid", "true");
+  el.setAttribute("aria-describedby", line.id);
+  // The camps are buttons in a group: the focus goes to the first one, which
+  // carries the description too (the group's is read only on entering it).
+  const target = el.matches("input") ? el : el.querySelector<HTMLElement>("button") ?? el;
+  if (target !== el) target.setAttribute("aria-describedby", line.id);
+  // Moving the focus reads the description. When the focus is there already
+  // (Enter in the field), nothing would be read: say the line as an alert.
+  if (document.activeElement === target) line.setAttribute("role", "alert");
+  target.focus({ preventScroll: true });
+  // Centred, so the sticky header never covers the field or its line.
+  el.scrollIntoView({ block: "center" });
+}
+
+/** Typing in a refused field (or pressing a camp) takes its mark away. */
+function installFieldErrorClear() {
+  const clear = (e: Event) => {
+    const el = (e.target as HTMLElement).closest<HTMLElement>("[aria-invalid]");
+    if (el) unmarkField(el);
+  };
+  document.addEventListener("input", clear);
+  $("camp-buttons").addEventListener("click", clear);
+}
+
 /**
  * Runs a command and renders its snapshot. Returns whether it succeeded.
  * A failure is said in the band `errorAt` (next to the form that was used,
- * DESIGN.md「エラー」), or in the page's band under the header.
+ * DESIGN.md「エラー」), or in the page's band under the header. A form's
+ * input error that names its field goes under that field instead.
  */
 async function call(command: string, args: Record<string, unknown> = {}, errorAt = "error"): Promise<boolean> {
   const band = $(errorAt);
+  const form = errorAt === "error" ? null : band.closest("form");
+  if (form) clearFieldErrors(form);
   try {
     render(await invoke<Snapshot>(command, args));
     band.hidden = true;
     if (errorAt !== "error") $("error").hidden = true;
     return true;
   } catch (err) {
+    const { reason, field } = errorParts(err);
+    const el = form && field ? fieldElement(field) : null;
+    if (el && form?.contains(el)) {
+      band.hidden = true;
+      showFieldError(el, reason);
+      return false;
+    }
     band.querySelector(".error-text")!.textContent = errorMessage(command, err);
     if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) {
       focusBeforeError.set(band, document.activeElement);
@@ -536,6 +621,7 @@ function renderDraft() {
 /** Points the route form at reordering `route`, or back at making a new one. */
 function setReordering(route: Route | null) {
   reorderingId = route?.id ?? null;
+  clearFieldErrors($("route-form"));
   routeDraft = [];
   renderDraft();
   $("route-editing").hidden = !route;
@@ -618,6 +704,7 @@ function renderRoutes(s: Snapshot) {
 window.addEventListener("DOMContentLoaded", async () => {
   installDetailToggle();
   installErrorClose();
+  installFieldErrorClear();
   const guide = $<HTMLDialogElement>("guide");
   $("guide-open").addEventListener("click", () => guide.showModal());
   $("guide-close").addEventListener("click", () => guide.close());
@@ -679,7 +766,15 @@ window.addEventListener("DOMContentLoaded", async () => {
     }
   });
   $("reference-fields").addEventListener("input", showAnchorLabel);
-  installCapture({ route: () => latest?.route.camps ?? [], changed: showAnchorLabel });
+  installCapture({
+    route: () => latest?.route.camps ?? [],
+    // A key press fills the fields without an input event: what it wrote is
+    // a new value, so the marks of refused fields go.
+    changed: () => {
+      clearFieldErrors($("reference-form"));
+      showAnchorLabel();
+    },
+  });
   $("reference-cancel").addEventListener("click", () => setEditing(null));
   installReferenceEdit();
   $("reference-trial-form").addEventListener("submit", async (e) => {

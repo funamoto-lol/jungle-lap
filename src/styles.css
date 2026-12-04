@@ -691,6 +691,44 @@ section .error {
   margin: 8px 0 0;
 }
 
+/* An input error under its field (DESIGN.md「エラー」): the field gets a
+   thicker error-coloured frame (shape as well as colour), the line under it
+   the "!" of the error band. */
+[aria-invalid="true"]:is(input, select) {
+  border-color: var(--status-error);
+  box-shadow: 0 0 0 1px var(--status-error);
+}
+
+#camp-buttons[aria-invalid="true"] {
+  padding: 4px;
+  border-radius: 6px;
+  box-shadow: 0 0 0 2px var(--status-error);
+}
+
+.field-error {
+  margin: 4px 0 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  color: var(--text);
+}
+
+/* The "!" is seen, not read: the line is the field's description. */
+.field-error::before {
+  content: "! " / "";
+  color: var(--status-error);
+  font-weight: 700;
+}
+
+/* In a camp's fieldset the line takes the column's width rather than
+   widening it; in the video fields' row it starts a row of its own. */
+.fields .field-error {
+  contain: inline-size;
+}
+
+.video-fields .field-error {
+  flex: 1 0 100%;
+}
+
 .nowrap {
   white-space: nowrap;
 }
