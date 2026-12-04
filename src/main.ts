@@ -764,7 +764,9 @@ window.addEventListener("DOMContentLoaded", async () => {
     (e) => {
       const menu = e.target as HTMLElement;
       if (!menu.classList?.contains("row-menu")) return;
-      const open = menu.matches(":popover-open");
+      // The event comes a task later: read the state it was fired for, not
+      // the menu's state now (it may have closed again since).
+      const open = (e as ToggleEvent).newState === "open";
       if (open) openMenu = menu;
       else if (openMenu === menu) openMenu = null;
       $("history").querySelector(`button[data-row-menu="${menu.id}"]`)?.setAttribute("aria-expanded", String(open));
