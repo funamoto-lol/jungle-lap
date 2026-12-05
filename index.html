@@ -136,10 +136,11 @@
 
       <!-- Right after the trial history: a run lands there, and its "録画で見る"
            opens it here (DESIGN.md「節の並び」). The picker lists the header's
-           route's trials, as the history does. -->
+           route's trials that have a recording, as the history does. -->
       <section id="review">
         <h3 data-i18n="review.title"></h3>
-        <p id="review-empty" class="hint" data-i18n="review.empty" hidden></p>
+        <!-- src/review.ts writes it: no trials yet, or none recorded. -->
+        <p id="review-empty" class="hint" hidden></p>
         <div class="actions">
           <label id="review-trial-field"><span data-i18n="review.trial"></span> <select id="review-trial"></select></label>
           <button id="review-refresh" type="button" data-i18n-title="review.refresh.title" data-i18n="review.refresh"></button>
