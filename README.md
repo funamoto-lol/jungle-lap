@@ -149,6 +149,8 @@ pnpm tauri build            # インストーラを作る（NSIS の setup.exe �
 ```
 
 Windows のインストーラは GitHub Actions の `CI` ワークフローが作り、成果物 `jungle-lap-windows` として置く。
+成果物には、Release に付けるのと同じ 2 つの名前（`Jungle.Lap_<版>_x64-setup.exe` と `Jungle.Lap_x64-setup.exe`）で入る。
+Tauri が作るファイルの名前（`Jungle Lap_<版>_x64-setup.exe`）が変わると、PR の CI のこの名付けで失敗するので、tag を打つ前に気付ける。
 `jungle-lap-v*` の tag を push したときは、それを付けた draft の GitHub Release も作る（上の「リリースの作り方」）。
 Windows 11 には WebView2 が入っているので、インストーラを実行するだけで動く想定である。
 
