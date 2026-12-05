@@ -53,18 +53,19 @@ description: "Jungle Lap の「記録」の約束（記録オフのあいだと�
 モデルの 1 歩は、`Mutex<App>` を取ってから離すまでの 1 回の呼び出しにあたる（poll の 1 回か、コマンドの 1 回）。
 ロックの外に処理を出す変更や、1 回の呼び出しを 2 回に分ける変更は、モデルの歩みの切り方そのものを変えるので、モデルを直してから検査する。
 
-最後にモデルがコードを表していると確かめたのは、PR #16（撃破のない試行をルートの選び直しで閉じないようにした PR）が main に入れたコミット（sync commit）である。
-PR は squash merge するので、PR ブランチのコミットは main に残らない。sync commit は SHA ではなく PR の番号で書き、main のコミットの題の末尾の `(#16)` から引く。
+最後にモデルがコードを表していると確かめたのは、PR #20（診断の記録を足した PR）が main に入れたコミット（sync commit）である。
+#20 は表の関数に記録の呼び出しを足しただけで、`skip` の値、試行の保存、録画、1 回の呼び出しの切り方は変えていない（`Tracker::disconnect` は終わりの理由を受け取るが、ふるまいは同じ）。
+PR は squash merge するので、PR ブランチのコミットは main に残らない。sync commit は SHA ではなく PR の番号で書き、main のコミットの題の末尾の `(#20)` から引く。
 次のコマンドで、それ以降に上の表のファイルが変わったかを見る（main を最新にしてから流す）。
 
 ```sh
-git diff --stat "$(git log --format=%H -1 --grep='(#16)$' origin/main)" -- src-tauri/src/lib.rs src-tauri/src/tracker.rs src-tauri/src/capture/mod.rs
+git diff --stat "$(git log --format=%H -1 --grep='(#20)$' origin/main)" -- src-tauri/src/lib.rs src-tauri/src/tracker.rs src-tauri/src/capture/mod.rs
 ```
 
-`git log` が何も出さないとき（PR がまだ main に入っていないとき）は、PR ブランチの先頭と比べる（`git fetch origin pull/16/head` で取れる）。
+`git log` が何も出さないとき（PR がまだ main に入っていないとき）は、PR ブランチの先頭と比べる（`git fetch origin pull/20/head` で取れる）。
 
 変わっていたら、表の関数の変更を読み、モデルの対応する部分と食い違っていないかを確かめる。
-確かめ終えたら、確かめた変更を入れた PR の番号に、この節の `#16` を進める。確かめずに進めない。
+確かめ終えたら、確かめた変更を入れた PR の番号に、この節の `#20` を進める。確かめずに進めない。
 
 ## 流し方
 
