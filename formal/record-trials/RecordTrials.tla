@@ -175,22 +175,31 @@ OtherGameStarts ==
    `kill`: this sample ends a cluster (Tracker::feed).
    `fails`: Capture::failure() reports that the recording broke.
    `found`: Recorder::try_start finds the window and starts a recording
-            (false also covers "not time to search yet" and start errors). *)
+            (false also covers "not time to search yet" and start errors).
+   `pastStart`: gameTime > GAME_START_WITHIN. Only the first poll of a game
+            reads it (last_game_time is None). It is past the start when no
+            reset or game start came since the app began (the app opened
+            mid-game); right after one it may be either. *)
 PollPractice ==
     /\ mode = "practice"
-    /\ \E extra, kill, fails, found \in BOOLEAN :
+    /\ \E extra, kill, fails, found, pastStart \in BOOLEAN :
         LET w == IF recordTrials THEN waiting ELSE waiting \cup {clear}
             newGame == lastGame # 0 /\ lastGame # game     \* gameTime went back
             isReset == hasPrev /\ resetUnseen               \* Tracker::is_reset
             starts == isReset \/ ~hasPrev                    \* Tracker::start
             \* While skipping, whatever closes began before trials were on.
             closed == IF isReset /\ ~skip THEN Close(cur, extra) ELSE NoTrial
-            sk == skip /\ ~isReset /\ ~newGame
+            \* The first poll of a game, past its start: wait for the reset.
+            late == lastGame = 0 /\ pastStart /\ Mutation # "no_wait_at_launch"
+            \* `before.is_some()`: a trial started without `prev` ends no wait.
+            endsWait == IF Mutation = "reset_on_fresh_start" THEN starts ELSE isReset
+            sk == (skip \/ late) /\ ~endsWait /\ ~newGame
             c == IF starts THEN Fresh(w)
                  ELSE IF kill /\ cur.kills < Camps THEN AddKill(cur) ELSE cur
             tracked == IF Mutation = "record_untracked" THEN TRUE
                        ELSE c.id # 0 /\ Recorded(recordTrials, sk)  \* App::tracked
-        IN /\ (starts => nextId <= MaxTrials)
+        IN /\ (lastGame = 0 /\ ~resetUnseen) => pastStart
+           /\ (starts => nextId <= MaxTrials)
            /\ cur' = c
            /\ nextId' = IF starts THEN nextId + 1 ELSE nextId
            \* Recorder::sample when tracked, Recorder::stop when not
@@ -329,8 +338,12 @@ UndoSplit ==
 ----------------------------------------------------------------------------
 
 \* store.json's settings carry over from the last run, so both start either way.
+\* The app opens with no game, or in the middle of a practice game's first
+\* clear (after its start, which the app did not see).
 Init ==
-    /\ mode = "none" /\ game = 0 /\ clear = 0 /\ clears = 0 /\ resetUnseen = FALSE
+    /\ \/ mode = "none" /\ game = 0 /\ clear = 0 /\ clears = 0
+       \/ mode = "practice" /\ game = 1 /\ clear = 1 /\ clears = 1
+    /\ resetUnseen = FALSE
     /\ recordTrials \in BOOLEAN /\ recEnabled \in BOOLEAN
     /\ failures = 0 /\ skip = FALSE /\ lastGame = 0
     /\ savedWaiting = FALSE /\ savedLate = FALSE
@@ -375,5 +388,9 @@ StartsAtTheReset == ~savedLate
 (*                         set App::skip (the code before the F2 fix)      *)
 (*   "no_wait_after_dropout" a dropout mid-game does not set App::skip     *)
 (*                         (the code before the F2 fix)                    *)
+(*   "no_wait_at_launch"   the first poll of a game past its start does    *)
+(*                         not set App::skip (the app opened mid-game)     *)
+(*   "reset_on_fresh_start" a trial started without `prev` ends the wait   *)
+(*                         (observe without `before.is_some()`)            *)
 (***************************************************************************)
 =============================================================================

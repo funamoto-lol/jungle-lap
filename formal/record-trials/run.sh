@@ -83,7 +83,9 @@ if [ "${1:-}" = "--mutants" ]; then
     no_skip:NotSavedWhileWaiting no_skip:NotRecordedWhileWaiting \
     save_unrecorded:NotSavedWhileWaiting record_untracked:RecordingOnlyWhileOn \
     off_keeps_recording:RecordingOnlyWhileOn route_drops_trial:StartsAtTheReset \
-    no_wait_after_route:StartsAtTheReset no_wait_after_dropout:StartsAtTheReset; do
+    no_wait_after_route:StartsAtTheReset no_wait_after_dropout:StartsAtTheReset \
+    no_wait_at_launch:StartsAtTheReset reset_on_fresh_start:StartsAtTheReset \
+    reset_on_fresh_start:NotSavedWhileWaiting; do
     mutation="${pair%%:*}" rule="${pair#*:}"
     got="$(check "$rule" "$mutation")"
     want="$(sed -n "s/^$rule //p" "$here/expected.txt")"
