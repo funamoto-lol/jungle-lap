@@ -131,4 +131,6 @@ jobs:
             --draft \
             --verify-tag \
             --title "Jungle Lap ${TAG#jungle-lap-v}" \
-            --notes "Windows 用のインストーラ（署名なし）。入れ方は README.md の「入れ方（Windows）」を見る。"
+            --notes "Windows 用のインストーラ（署名なし）。入れ方は https://github.com/kumewata/jungle-lap/blob/main/README.md#入れ方windows を見る。
+
+          The Windows installer (unsigned). For how to install it, see https://github.com/kumewata/jungle-lap/blob/main/README.en.md#install-windows"

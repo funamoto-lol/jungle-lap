@@ -2,8 +2,11 @@
 
 [![CI](https://github.com/kumewata/jungle-lap/actions/workflows/ci.yml/badge.svg)](https://github.com/kumewata/jungle-lap/actions/workflows/ci.yml)
 
+日本語 | [English](README.en.md)
+
 League of Legends のジャングルのフルクリアをキャンプごとのスプリットで計測し、お手本と比べる Windows の練習アプリ。
-使う人向けの紹介ページ（画面、入れ方、使い方）は <https://kumewata.github.io/jungle-lap/> にある。
+使う人向けの紹介ページ（画面、入れ方、使い方）は <https://kumewata.github.io/jungle-lap/> にある（英語は `/en/`）。
+画面は日本語と英語で、既定は OS の言語に合わせる（日本語でなければ英語）。英語の README（[README.en.md](README.en.md)）は使う人向けの節だけを訳してある。
 旧名は Jungle Clear である。
 2026-12-02 に [kumewata/lol-tools](https://github.com/kumewata/lol-tools) の `apps/jungle-clear` から、履歴ごとこのリポジトリに移した（PR 番号 `#27`〜`#67` は lol-tools の PR を指す）。
 仕様はオーナーの Claude Docs「LoLジャングル フルクリア練習アプリ 仕様」にある。
@@ -25,6 +28,8 @@ MIT（[LICENSE](LICENSE)）。
 Jungle Lap isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.
 
 ## 入れ方（Windows）
+
+動く条件：64 ビットの Windows 10（1903 以降）か Windows 11 と、League of Legends の練習ツール。
 
 1. [最新版のインストーラ](https://github.com/kumewata/jungle-lap/releases/latest/download/Jungle.Lap_x64-setup.exe)（`Jungle.Lap_x64-setup.exe`）を落とす。ほかの版は [Releases](https://github.com/kumewata/jungle-lap/releases) にあり、名前に版が入った `Jungle.Lap_<版>_x64-setup.exe` も同じ中身である。
 2. 落としたファイルを実行する。インストーラに署名をしていないので、「Windows によって PC が保護されました」（Microsoft Defender SmartScreen）が出る。
@@ -162,7 +167,7 @@ Windows 11 には WebView2 が入っているので、インストーラを実�
    - 「名前を変える」：いつでも使える。試行とお手本はルートを id で持つので、名前だけが変わる。
    - 「順番を直す」：「ルートを作る」の欄でキャンプを新しい順に押し直して保存する。そのルートの試行とお手本が 1 件もないときだけ使える（試行とお手本は撃破・被弾・印をキャンプの順番で持つので、順番を変えると過去のキャンプ名がずれる）。いま走っている試行のルートは、別のルートを選んでから直す。
    - 「消す」：確認のダイアログで消す。いま選んでいるルートは、別のルートを選んでから消す。お手本が使っているルートは消せないので、お手本を先に消すか、別のルートで作り直す。試行があるルートは、試行を「これまでの試行」の「ルートを変える」で別のルートへ移してから消すか、ダイアログの「このルートの試行 N 件もすべて消します」に印を付けて試行ごと消す（元に戻せない。録画ファイルは消さない）。
-2. 「お手本」の節の「お手本を作る」に、お手本が各キャンプを倒したゲーム内時刻（例: `1:42.3`）を入れて保存する。ゲーム内時刻は、ゲーム開始か練習ツールのリセットを 0:00 とする時計である。
+2. 「お手本」の節の「お手本を作る」に、お手本が各キャンプを倒したゲーム内時刻（例: `1:42`。小数も入れられる）を入れて保存する。ゲーム内時刻は、ゲーム開始か練習ツールのリセットを 0:00 とする時計である。
    各キャンプの殴り始めの時刻も入れられる（任意）。入れたキャンプだけ、移動・戦闘をお手本と比べる。
    「この試行をお手本にする」で、自分の完走した試行をお手本にもできる。撃破時刻と殴り始め（録画で殴り始めの印を打ったキャンプは印、ほかは被弾開始）をそのまま取り込む。
    お手本の殴り始めには由来（印・被弾・手入力）を保存し、表のお手本の殴り始めに添える。編集で値を変えた殴り始めは手入力になり、変えなかったものは元の由来のままである。由来を保存する前のお手本は、由来を出さない。
