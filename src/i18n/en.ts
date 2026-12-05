@@ -591,7 +591,7 @@ const messages: Record<Key, Message> = {
 
   // ── Backend texts (Msg keys from src-tauri) ──
   "error.internal": "{detail}",
-  "error.carryOver": "Couldn't move the data of the earlier version to the new folder ({detail}). The app is using the earlier version's folder for now, and nothing is lost. Check there is free disk space, then start the app again.",
+  "error.carryOver": "Couldn't move the data of the earlier version to the new folder ({detail}). The app is using the earlier version's folder for now, and nothing is lost. Check that the disk has free space and that a folder named Jungle Lap can be made in %APPDATA% (no file has that name), then start the app again. If that doesn't help, use Export diagnostics at the very bottom of the page and report it.",
   "error.trialNotFound": "Run not found",
   "error.referenceNotFound": "Reference not found",
   "error.referenceRouteNotFound": "The reference's route was not found",

@@ -30,6 +30,9 @@ test("the carry-over band stays shown after the first command hides the error ba
 
   assert.equal(carryOver.hidden, false);
   assert.match(carryOver.text ?? "", /^前の版のデータを新しいフォルダに引き継げませんでした（File exists \(os error 183\)）/);
+  // It names no single cause: a full disk and a file named Jungle Lap both fail.
+  assert.match(carryOver.text ?? "", /ディスクに空きがあるか、%APPDATA% に「Jungle Lap」という名前のフォルダを作れるか/);
+  assert.match(carryOver.text ?? "", /「診断情報を書き出す」で書き出して報告してください。$/);
 });
 
 test("the band follows the language while open and stays closed once closed", () => {
