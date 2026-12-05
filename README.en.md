@@ -20,6 +20,23 @@ This README covers what players need. The developer notes (how detection works, 
 - The app never writes to the game and never automates input. It reads only your own numbers from the Live Client Data API that the game serves on your PC (`https://127.0.0.1:2999`).
 - Runs, routes, references and recordings stay on your PC (`%APPDATA%\dev.kumewata.junglelap\` and `Jungle Lap` in your Videos folder). Nothing is sent anywhere.
 - The only outside connection is playing a reference's YouTube video in the embedded player.
+- To track down bugs, the app logs the numbers it reads from the game and what it decided in `%APPDATA%\dev.kumewata.junglelap\diagnostics\` (see **Report a bug** below). This is not sent anywhere either.
+
+## Report a bug
+
+For a bug such as a run that started at the wrong time, a missed kill, or a run that should have been saved but wasn't:
+
+1. Click **Export diagnostics** at the very bottom of the page. It lists what goes into the zip and what doesn't; check it, click **Choose where to save**, and pick a place.
+2. [Open an issue](https://github.com/kumewata/jungle-lap/issues/new?template=bug_report.md). Say roughly when it happened, what you did (a reset, choosing a route again, turning tracking off and on, ...), what you expected and what happened.
+3. Attach the saved zip to the issue (drag it into the issue's text box).
+
+The zip holds:
+
+- `diagnostics/<date>.jsonl`: the log of the last 7 days, one file per UTC date.
+- `about.json`: versions of the app, the OS and WebView, your settings, how many runs, routes and references are saved, and the times of the latest 20 runs.
+
+It holds no summoner name or Riot ID, no champions, no names of routes or references, and no recordings.
+The zip leaves your PC only when you attach it to an issue yourself.
 
 ## License and Riot Games notice
 

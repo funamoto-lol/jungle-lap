@@ -26,6 +26,7 @@ import { refVideoOption, relabelRefPlayer, setReference } from "./refplayer";
 import { anchorLabel, parseClock, videoClock } from "./refvideo";
 import { installCapture, relabelCapture, resetCapture } from "./captureui";
 import { installTrialEdit } from "./trialedit";
+import { installDiagnostics } from "./diagnostics";
 import { saveThenReset } from "./form";
 import { type BackendMessage, type Field, errorMessage, errorParts, messageText } from "./errors";
 import { setLanguage, t, translatePage } from "./i18n";
@@ -772,6 +773,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   const guide = $<HTMLDialogElement>("guide");
   $("guide-open").addEventListener("click", () => guide.showModal());
   $("guide-close").addEventListener("click", () => guide.close());
+  installDiagnostics(invoke);
   // The OS's language until the settings say otherwise (the first snapshot).
   // The page stays hidden until then, so a language chosen in the settings
   // does not flash in from the OS's; a slow or failed first call shows it anyway.

@@ -20,6 +20,42 @@ League of Legends のジャングルのフルクリアをキャンプごとの�
 - ゲームには書き込まず、入力も自動化しない。読むのは、ゲームが自分の PC に公開する Live Client Data API（`https://127.0.0.1:2999`）の自分の数値だけである。
 - 記録した試行・ルート・お手本・録画は、その PC の中（`%APPDATA%\dev.kumewata.junglelap\` とビデオフォルダの `Jungle Lap`）にだけ保存し、外へは送らない。
 - 外につなぐのは、お手本の YouTube 動画を埋め込みで再生するときだけである。
+- 不具合を調べるため、ゲームから読んだ数値とアプリの判断を `%APPDATA%\dev.kumewata.junglelap\diagnostics\` に記録する（下の「不具合の報告」）。これも外へは送らない。
+
+## 不具合の報告
+
+試行の始まりがずれた、撃破を取りこぼした、保存されるはずの試行が残らなかった、などの不具合は、次の手順で報告する。
+
+1. ページの一番下の「診断情報を書き出す」を押す。zip に入るものと入らないものが出るので、確かめて「保存先を選んで書き出す」を押し、保存先を選ぶ。
+2. [Issue を作る](https://github.com/kumewata/jungle-lap/issues/new?template=bug_report.md)。起きた日時（だいたいでよい）、そのときやったこと（リセット、ルートの選び直し、記録のオンとオフなど）、期待した結果と実際の結果を書く。
+3. 保存した zip を Issue に添える（Issue の本文の欄にドラッグする）。
+
+zip の中身は次のとおりである。
+
+- `diagnostics/<日付>.jsonl`：直近 7 日の記録。日付は UTC。
+- `about.json`：アプリ、OS、WebView の版、設定、保存した試行・ルート・お手本の件数、直近 20 件の試行の時刻。
+
+サモナー名と Riot ID、チャンピオン名、ルートとお手本の名前、録画は入らない。
+zip は自分で Issue に添えるまで、PC の外に出ない。
+
+### 診断の記録の形（開発者向け）
+
+- 1 行が 1 件の JSON で、`ms`（壁時計、Unix エポックからのミリ秒）と `kind` を持つ。日ごとのファイル（UTC の日付）に追記し、合計が 20 MB を超えたら古い日から消す。書き込みに失敗しても計測は止めない。
+- `poll`：練習ツールのポーリングごとの値。`tick` は録画の `timeline.json` と同じ時計なので、録画と突き合わせられる。
+- `poll_failed`：失敗の種類（`connect`・`timeout`・`status`・`request`・`not_ready`・`missing`）。続く失敗は、最初、種類が変わったとき、切断とみなした 8 回目だけを書く。`other_mode` はモードが変わったときだけ書く。
+- `tracker`：tracker の判断（`event` が `reset`・`trial_start`・`trial_end`・`trial_rerouted`・`hit`・`kill`・`kill_before_spawn`・`undo`）。`Tracker::take_events` で取り出す。
+- `skip`：次のリセットまで保存しない状態（`App::skip`）の切り替わりと理由。`trial_discarded` はそのため保存しなかった試行。
+- `route`・`record_trials`・`recording`・`language`：画面の操作。`start`：アプリの起動と版。
+- 個人情報を入れないため、行は数値と id と列挙の名前だけでできている（`src-tauri/src/diag.rs` の `Entry`）。ゲームから読んだ文字列は、モード名のほかは書かない。
+
+```jsonl
+{"ms":1796454411125,"kind":"poll","tick":5012345678,"game_time":652.68,"gold":500.0,"level":1,"cs":0,"hp":690.0,"hp_max":690.0}
+{"ms":1796454411125,"kind":"tracker","event":"reset","causes":["level_drop","starting_gold"]}
+{"ms":1796454411125,"kind":"tracker","event":"trial_end","trial":1796454290000,"cause":"reset","status":"completed","kills":6,"kept":true}
+{"ms":1796454411125,"kind":"tracker","event":"trial_start","trial":1796454290001,"game_time":652.68,"cause":"reset"}
+{"ms":1796454428410,"kind":"route","from":"custom-1795940740953","to":"blue-6"}
+{"ms":1796454428410,"kind":"tracker","event":"trial_rerouted","trial":1796454290001}
+```
 
 ## ライセンスと Riot Games の表示
 

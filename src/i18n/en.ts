@@ -75,6 +75,22 @@ const messages: Record<Key, Message> = {
     "Tracking off: connected to Practice Tool, but runs are not saved or recorded. To track, check ‘Track’ at the top (tracking starts at the next reset).",
   "language.label": "Language",
   "language.auto": "System default ({name})",
+  "diagnostics.lead": "Reporting a bug? Export diagnostics and attach them to a GitHub issue.",
+  "diagnostics.open": "Export diagnostics",
+  "diagnostics.title": "Export diagnostics?",
+  "diagnostics.what": {
+    one: "Saves the tracking log of the last 7 days (1 day, {size} MB) and the following in one zip, where you choose.",
+    other: "Saves the tracking log of the last 7 days ({count} days, {size} MB) and the following in one zip, where you choose.",
+  },
+  "diagnostics.empty": "There is no tracking log yet. Saves only the following in one zip, where you choose.",
+  "diagnostics.includes": "Included",
+  "diagnostics.include.log": "The tracking log: game time, gold, level, CS and health at each poll, when and why each run began and ended, kills, and actions such as choosing a route",
+  "diagnostics.include.app": "Versions of the app, the OS and WebView, and settings (language, tracking, recording, detection values)",
+  "diagnostics.include.store": "How many runs, routes and references are saved, and the times of the latest 20 runs",
+  "diagnostics.excludes": "Not included: summoner name and Riot ID, champions, names of routes and references, recordings",
+  "diagnostics.note": "Nothing is sent anywhere. Attach the saved zip to a GitHub issue.",
+  "diagnostics.save": "Choose where to save",
+  "diagnostics.saved": "Saved to {path}.",
 
   // ── Page navigation ──
   "nav.label": "Page sections",
@@ -548,6 +564,7 @@ const messages: Record<Key, Message> = {
   "action.set_record_trials": "Couldn't switch tracking",
   "action.set_recording": "Couldn't switch recording",
   "action.set_language": "Couldn't switch the language",
+  "action.export_diagnostics": "Couldn't export diagnostics",
   "action.unknown": "That didn't work",
   "error.band": "{action}. {reason}",
   "error.band.retry": "{action}. Please try again.",
@@ -591,6 +608,7 @@ const messages: Record<Key, Message> = {
   "error.badVideoTime": "Not a video time: {text} (e.g. 1:02:03, 3:15, -0:05)",
   "error.videoAnchorMissing": "Enter the video time of the first camp's engage",
   "error.openBrowser": "Couldn't open the browser: {detail}",
+  "error.exportDiagnostics": "Couldn't write there ({detail}). Choose another place.",
   "error.recordNoVideoFolder": "Can't record: the Videos folder is unknown",
   "error.recordFolder": "Can't create {path}: {detail}",
   "error.recordLowSpace": "Not recording: less than 1 GB free",
@@ -797,7 +815,13 @@ const messages: Record<Key, Message> = {
           <li>It tracks only in Practice Tool. What it saves stays on this PC and is never sent anywhere. Reference videos play through YouTube's embed.</li>
           <li>MIT license. The source is on GitHub at kumewata/jungle-lap.</li>
           <li>Switch the language with <b>Language</b> at the very bottom of the page (your system language by default).</li>
-        </ul>`,
+        </ul>
+        <h4>Report a bug</h4>
+        <p>
+          The app logs the numbers it reads from the game, and when and why each run began and ended, in the diagnostics folder of its data folder on this PC (the latest days, up to 20 MB in all).
+          For a bug such as a run that started at the wrong time or a missed kill, save a zip with <b>Export diagnostics</b> at the very bottom of the page, attach it to an issue on GitHub at kumewata/jungle-lap, and say when it happened and what you did.
+          The zip holds no summoner name or Riot ID, no names of routes or references, and no recordings. It leaves your PC only when you attach it yourself.
+        </p>`,
 };
 
 const en: Language = {
