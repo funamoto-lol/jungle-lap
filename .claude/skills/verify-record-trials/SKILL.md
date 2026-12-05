@@ -41,15 +41,18 @@ description: "Jungle Lap の「記録」の約束（記録オフのあいだと�
 モデルの 1 歩は、`Mutex<App>` を取ってから離すまでの 1 回の呼び出しにあたる（poll の 1 回か、コマンドの 1 回）。
 ロックの外に処理を出す変更や、1 回の呼び出しを 2 回に分ける変更は、モデルの歩みの切り方そのものを変えるので、モデルを直してから検査する。
 
-最後にモデルがコードを表していると確かめたコミット（sync commit）は `47f733ea869f0d96816cea22d7eadb0455699178`（撃破のない試行をルートの選び直しで閉じないようにしたコミット）である。
-次のコマンドで、それ以降に上の表のファイルが変わったかを見る。
+最後にモデルがコードを表していると確かめたのは、PR #16（撃破のない試行をルートの選び直しで閉じないようにした PR）が main に入れたコミット（sync commit）である。
+PR は squash merge するので、PR ブランチのコミットは main に残らない。sync commit は SHA ではなく PR の番号で書き、main のコミットの題の末尾の `(#16)` から引く。
+次のコマンドで、それ以降に上の表のファイルが変わったかを見る（main を最新にしてから流す）。
 
 ```sh
-git diff --stat 47f733ea869f0d96816cea22d7eadb0455699178 -- src-tauri/src/lib.rs src-tauri/src/tracker.rs src-tauri/src/capture/mod.rs
+git diff --stat "$(git log --format=%H -1 --grep='(#16)$' origin/main)" -- src-tauri/src/lib.rs src-tauri/src/tracker.rs src-tauri/src/capture/mod.rs
 ```
 
+`git log` が何も出さないとき（PR がまだ main に入っていないとき）は、PR ブランチの先頭と比べる（`git fetch origin pull/16/head` で取れる）。
+
 変わっていたら、表の関数の変更を読み、モデルの対応する部分と食い違っていないかを確かめる。
-確かめ終えたら、この節の sync commit をそのコミットに進める。確かめずに進めない。
+確かめ終えたら、確かめた変更を入れた PR の番号に、この節の `#16` を進める。確かめずに進めない。
 
 ## 流し方
 
@@ -95,7 +98,8 @@ TLC の結果（反例や、規則が通ったときの状態の流れ）は、p
 
 リセットのあと、最初の撃破の前にルートを選び直すと、`Tracker::set_route` が撃破のない試行を捨てて `prev` を忘れていた。
 そのため、次の poll から新しい試行が始まり、開始がリセットより遅れた（Kiba の 16:47 で 17.3 秒、16:40 で 46.4 秒）。
-いまの `set_route` は、実行中の試行に撃破も保留の金もなければ、閉じずにルートだけを替えて `prev` を残す。撃破があれば今までどおり閉じる。
+いまの `set_route` は、実行中の試行に撃破も保留の金もなければ、閉じずにルートだけを替えて `prev` を残す。選び直す前の被弾（`first_hit`）は前のルートのキャンプのものとして捨てる。撃破か保留の金があれば今までどおり閉じる。
+閉じる枝で次の poll が `prev` なしに試行を始めても `skip` を下ろさないことは、`choosing_a_route_after_a_kill_while_awaiting_the_reset_keeps_waiting` が確かめる（モデルは `sk == skip /\ ~isReset /\ ~newGame` でこれを前提にしているので、コードのこの守りを外しても検出しない）。
 モデルの `ChooseRoute` も同じ 2 つの枝にした（`cur.kills = 0 /\ ~extra` なら `cur`・`hasPrev`・`savedWaiting` を変えない）。
 約束の 3 規則は開始の時刻を扱わないので、`expected.txt` は変わらない。
 開始の時刻は `src-tauri/src/lib.rs` の `choosing_a_route_after_the_reset_keeps_the_reset_as_the_start` が受け持つ。

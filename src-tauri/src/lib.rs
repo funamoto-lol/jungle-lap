@@ -1271,11 +1271,38 @@ mod tests {
         assert!(!app.snapshot().awaiting_reset);
     }
 
+    /// Before the first kill, the route change keeps the running trial.
     #[test]
     fn choosing_a_route_while_awaiting_the_reset_keeps_waiting() {
         let mut app = awaiting("await-route");
         app.select_route(app.store.route("red-6").unwrap());
         rest_of_the_clear_then_a_reset(&mut app);
+    }
+
+    /// After a kill, the route change closes the trial and the next poll
+    /// starts one without a reset (`before` is None): still waiting (F1).
+    #[test]
+    fn choosing_a_route_after_a_kill_while_awaiting_the_reset_keeps_waiting() {
+        let mut app = awaiting("await-route-kill");
+        for s in one_kill_from(1.0) {
+            app.observe(practice(s), 1, 0);
+        }
+        assert_eq!(app.tracker.current().unwrap().kills.len(), 1);
+        app.select_route(app.store.route("red-6").unwrap());
+        assert!(app.tracker.current().is_none(), "the kill closes the trial");
+        // The same clear goes on; its first poll starts a trial, no reset.
+        for s in one_kill_from(75.0) {
+            app.observe(practice(s), 1, 0);
+        }
+        assert!(app.tracked().is_none(), "would record on Windows");
+        assert!(app.store.trials.is_empty(), "saved before any reset");
+        assert!(app.snapshot().awaiting_reset);
+        for s in one_kill_from(160.0) {
+            app.observe(practice(s), 1, 0);
+        }
+        assert_eq!(app.store.trials.len(), 1);
+        assert_eq!(app.store.trials[0].started_at, 160.0);
+        assert!(!app.snapshot().awaiting_reset);
     }
 
     #[test]
@@ -1343,9 +1370,10 @@ mod tests {
 
     /// Kiba, 2026-12-05 16:47 (v0.2.0), with the values of its timeline.json:
     /// a clear on a red-start route, a reset, the jungle item, and the route
-    /// switched to blue-6 while still in the shop. The switch drops the trial
-    /// the reset began, and the next poll starts one 17.3 s after the reset,
-    /// so blue is hit 38.5 s and dies 59.7 s after the start.
+    /// switched to blue-6 while still in the shop. Before the fix the switch
+    /// dropped the trial the reset began and the next poll started one 17.3 s
+    /// after the reset, so blue was hit 38.5 s and died 59.7 s after the
+    /// start. Now the trial moves to blue-6 and is timed from the reset.
     #[test]
     fn choosing_a_route_after_the_reset_keeps_the_reset_as_the_start() {
         // The same polls without the switch start at the reset.
