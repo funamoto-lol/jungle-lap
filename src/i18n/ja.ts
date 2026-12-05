@@ -363,7 +363,8 @@ const messages = {
   "review.empty.noRecording":
     "このルートの試行には録画がない。ヘッダーの「記録」と「録画」に印を付けたまま練習ツールでフルクリアすると（Windows のみ）、録画され、ここで見直せる。",
   "review.unlisted": "録画のない試行（{count} 件）は出さない。",
-  "review.openNoRecording": "試行 {trial} の録画が見つからない（探した場所: {dir}）",
+  "review.openNoRecording": "試行 {trial} の録画が見つからない（探した場所: {place}）",
+  "review.inVideos": "ビデオフォルダの {folder}",
   "review.trial": "試行",
   "review.outside.route": "ほかのルートの試行",
   "review.outside.older": "一覧より古い試行",
@@ -581,7 +582,7 @@ const messages = {
 
   // ── バックエンドの文（src-tauri の Msg のキー） ──
   "error.internal": "{detail}",
-  "error.carryOver": "前の版のデータを新しいフォルダに引き継げませんでした（{detail}）。いまは前の版のフォルダのまま使っていて、データは失われていません。ディスクの空きを確かめて、アプリを起動し直してください。",
+  "error.carryOver": "前の版のデータを新しいフォルダに引き継げませんでした（{detail}）。いまは前の版のフォルダのまま使っていて、データは失われていません。ディスクに空きがあるか、%APPDATA% に「Jungle Lap」という名前のフォルダを作れるか（同じ名前のファイルがないか）を確かめてから、アプリを起動し直してください。直らなければ、ページの一番下の「診断情報を書き出す」で書き出して報告してください。",
   "error.trialNotFound": "試行が見つかりません",
   "error.referenceNotFound": "お手本が見つかりません",
   "error.referenceRouteNotFound": "お手本のルートが見つかりません",

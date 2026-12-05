@@ -27,6 +27,7 @@ import { anchorLabel, parseClock, videoClock } from "./refvideo";
 import { installCapture, relabelCapture, resetCapture } from "./captureui";
 import { installTrialEdit } from "./trialedit";
 import { installDiagnostics } from "./diagnostics";
+import { carryOverNotice } from "./carryover";
 import { HISTORY_PAGE, historyPager, lengthToShow } from "./historypage";
 import { saveThenReset } from "./form";
 import { type BackendMessage, type Field, errorMessage, errorParts, messageText } from "./errors";
@@ -318,23 +319,14 @@ function applyLanguage(code: string) {
   window.dispatchEvent(new CustomEvent("language-changed", { detail: { code } }));
 }
 
-/** Whether the band has said the carry-over failed; it says so once a run. */
-let carryOverSaid = false;
-
-/** Says in the page's band, once, that the earlier version's data was not carried over. */
-function sayCarryOver(s: Snapshot) {
-  if (carryOverSaid || !s.carry_over_error) return;
-  carryOverSaid = true;
-  const band = $("error");
-  band.querySelector(".error-text")!.textContent = messageText(s.carry_over_error);
-  band.hidden = false;
-}
+/** Says once a run, in its own band, that the earlier version's data was not carried over. */
+const sayCarryOver = carryOverNotice($("carry-over"));
 
 function render(s: Snapshot) {
   latest = s;
   applyLanguage(resolveLanguage(s.language, navigator.languages ?? [navigator.language]));
   renderLanguagePicker(s.language);
-  sayCarryOver(s);
+  sayCarryOver(s.carry_over_error);
   const otherMode = s.other_mode !== null;
   const practice = s.connected && !otherMode;
   const trialsOff = !s.record_trials;

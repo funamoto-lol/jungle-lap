@@ -20,6 +20,7 @@ import {
 } from "./splits";
 import { layoutVideos, refVideoOption } from "./refplayer";
 import { errorParts } from "./errors";
+import { missingRecordingText } from "./reviewtext";
 import { format, language, t } from "./i18n";
 import { type ReviewRequest, refreshRecorded, setReviewingRecording } from "./ownvideo";
 
@@ -50,7 +51,8 @@ type ReviewView = {
   breakdown: Breakdown | null;
   span: TrialSpan | null;
   reference_name: string | null;
-  recordings_dir: string | null;
+  /** The recordings folder's name under Videos, never its full path (it has the user name in it). */
+  recordings_folder: string | null;
   trial_time: TrialTime | null;
   nearby: { before: RecordingTimes | null; after: RecordingTimes | null } | null;
 };
@@ -218,7 +220,7 @@ function showNote(text: string | null) {
 // names the trial (with its route when not the header's) and is read out.
 function renderMissing(v: ReviewView) {
   const trial = trialSummaryLabel(v.summary, { route: !!trials && v.summary.route_id !== trials.route_id });
-  setInfo(t("review.openNoRecording", { trial, dir: v.recordings_dir ?? t("review.noVideoFolder") }));
+  setInfo(missingRecordingText(trial, v.recordings_folder));
 }
 
 // While true, `#review-info` is written without being read out: the trend

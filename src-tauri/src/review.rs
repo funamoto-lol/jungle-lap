@@ -243,6 +243,12 @@ pub fn recordings_dir(handle: &AppHandle) -> Option<PathBuf> {
         .map(|d| migrate::recordings_root(&d, recording::ROOT_DIR_NAME))
 }
 
+/// The last part of `dir` (`Jungle Lap`, or `Jungle Clear` while it could
+/// not be renamed), for saying where recordings are without the user's path.
+fn folder_name(dir: &Path) -> Option<String> {
+    dir.file_name().map(|n| n.to_string_lossy().into_owned())
+}
+
 /// Whether `id` can only name a folder directly under the recordings folder.
 fn is_folder_name(id: &str) -> bool {
     !id.is_empty()
@@ -378,8 +384,10 @@ pub struct ReviewView {
     /// The reference the rows are compared against: the one selected for the
     /// trial's route, as in the trial history.
     reference_name: Option<String>,
-    /// Where recordings were looked for, to explain a missing one.
-    recordings_dir: Option<PathBuf>,
+    /// The name of the folder under Videos where recordings were looked for,
+    /// to explain a missing one. Its name only: the full path has the
+    /// Windows user name in it, which would show on a stream or screenshot.
+    recordings_folder: Option<String>,
     trial_time: Option<TrialTime>,
     /// Set when no recording was found: the ones around the trial's time.
     nearby: Option<Nearby>,
@@ -592,7 +600,7 @@ fn with_trial(
             video_path: r.video.clone(),
             started_at_ms: r.started_at_ms,
         }),
-        recordings_dir: recordings_dir(handle),
+        recordings_folder: recordings_dir(handle).as_deref().and_then(folder_name),
         trial_time: time,
         nearby,
     })
@@ -680,6 +688,13 @@ pub fn review_undo_mark(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_recordings_folder_is_named_without_the_users_path() {
+        let dir = Path::new("/Users/someone/Movies").join("Jungle Lap");
+        assert_eq!(folder_name(&dir).as_deref(), Some("Jungle Lap"));
+        assert_eq!(folder_name(Path::new("/")), None);
+    }
     use crate::model::{Mark, StartSource};
     use crate::recording::SyncPoint;
 

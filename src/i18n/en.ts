@@ -370,7 +370,8 @@ const messages: Record<Key, Message> = {
     one: "{count} run without a recording is not listed.",
     other: "{count} runs without a recording are not listed.",
   },
-  "review.openNoRecording": "No recording found for the run {trial} (looked in {dir})",
+  "review.openNoRecording": "No recording found for the run {trial} (looked in {place})",
+  "review.inVideos": "{folder} in your Videos folder",
   "review.trial": "Run",
   "review.outside.route": "Other route",
   "review.outside.older": "Older than this list",
@@ -590,7 +591,7 @@ const messages: Record<Key, Message> = {
 
   // ── Backend texts (Msg keys from src-tauri) ──
   "error.internal": "{detail}",
-  "error.carryOver": "Couldn't move the data of the earlier version to the new folder ({detail}). The app is using the earlier version's folder for now, and nothing is lost. Check there is free disk space, then start the app again.",
+  "error.carryOver": "Couldn't move the data of the earlier version to the new folder ({detail}). The app is using the earlier version's folder for now, and nothing is lost. Check that the disk has free space and that a folder named Jungle Lap can be made in %APPDATA% (no file has that name), then start the app again. If that doesn't help, use Export diagnostics at the very bottom of the page and report it.",
   "error.trialNotFound": "Run not found",
   "error.referenceNotFound": "Reference not found",
   "error.referenceRouteNotFound": "The reference's route was not found",
