@@ -73,11 +73,36 @@ jobs:
       - name: Build Windows installer
         run: pnpm tauri build
 
+      # Tauri names the installer after productName, with a space
+      # ("Jungle Lap_<version>_x64-setup.exe"). The release carries it under
+      # dotted names, as v0.1.0 did when GitHub replaced the space: the
+      # versioned name for links already handed out, and a versionless one for
+      # the site's releases/latest/download/Jungle.Lap_x64-setup.exe. Naming
+      # here, on every run, catches a name change before a tag is pushed.
+      - name: Name the installer for the release
+        shell: bash
+        run: |
+          shopt -s nullglob
+          version="$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          files=(src-tauri/target/release/bundle/nsis/*_x64-setup.exe)
+          if [ "${#files[@]}" -ne 1 ]; then
+            echo "::error::expected one *_x64-setup.exe in the NSIS bundle, found ${#files[@]}: ${files[*]}"
+            exit 1
+          fi
+          if [ "$(basename "${files[0]}")" != "Jungle Lap_${version}_x64-setup.exe" ]; then
+            echo "::error::expected Jungle Lap_${version}_x64-setup.exe, found $(basename "${files[0]}")"
+            exit 1
+          fi
+          mkdir release
+          cp "${files[0]}" "release/Jungle.Lap_${version}_x64-setup.exe"
+          cp "${files[0]}" release/Jungle.Lap_x64-setup.exe
+          ls -l release
+
       - name: Upload installer
         uses: actions/upload-artifact@v7
         with:
           name: jungle-lap-windows
-          path: src-tauri/target/release/bundle/nsis/*-setup.exe
+          path: release/*.exe
           if-no-files-found: error
 
   release:
@@ -112,29 +137,33 @@ jobs:
             exit 1
           fi
 
-      # The site's download button points at
-      # releases/latest/download/Jungle.Lap_x64-setup.exe, so every release also
-      # carries the installer under that versionless name. The versioned name
-      # stays for links already handed out.
-      - name: Add the installer under a fixed name
+      # The windows job already named the installer
+      # (Jungle.Lap_<version>_x64-setup.exe and Jungle.Lap_x64-setup.exe); make
+      # sure both arrived before drafting.
+      - name: Check both installer names arrived
+        env:
+          TAG: ${{ github.ref_name }}
         run: |
-          shopt -s nullglob
-          files=(release/Jungle.Lap_*_x64-setup.exe)
-          if [ "${#files[@]}" -ne 1 ]; then
-            echo "::error::expected one Jungle.Lap_<version>_x64-setup.exe, found ${#files[@]}"
-            exit 1
-          fi
-          cp "${files[0]}" release/Jungle.Lap_x64-setup.exe
+          version="${TAG#jungle-lap-v}"
+          for name in "Jungle.Lap_${version}_x64-setup.exe" Jungle.Lap_x64-setup.exe; do
+            if [ ! -s "release/$name" ]; then
+              echo "::error::release/$name is missing"
+              ls -l release
+              exit 1
+            fi
+          done
 
       # The notes (Japanese, then English) are written per version in
-      # .github/release-notes/<version>.md; the step above checks it exists.
+      # .github/release-notes/<version>.md; a step above checks it exists.
       - name: Draft GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
           version="${TAG#jungle-lap-v}"
-          gh release create "$TAG" release/*-setup.exe \
+          gh release create "$TAG" \
+            "release/Jungle.Lap_${version}_x64-setup.exe" \
+            release/Jungle.Lap_x64-setup.exe \
             --draft \
             --verify-tag \
             --title "Jungle Lap $version" \
