@@ -1,11 +1,11 @@
 # Jungle Lap
 
-[![CI](https://github.com/kumewata/jungle-lap/actions/workflows/ci.yml/badge.svg)](https://github.com/kumewata/jungle-lap/actions/workflows/ci.yml)
+[![CI](https://github.com/funamoto-lol/jungle-lap/actions/workflows/ci.yml/badge.svg)](https://github.com/funamoto-lol/jungle-lap/actions/workflows/ci.yml)
 
 日本語 | [English](README.en.md)
 
 League of Legends のジャングルのフルクリアをキャンプごとのスプリットで計測し、お手本と比べる Windows の練習アプリ。
-使う人向けの紹介ページ（画面、入れ方、使い方）は <https://kumewata.github.io/jungle-lap/> にある（英語は `/en/`）。
+使う人向けの紹介ページ（画面、入れ方、使い方）は <https://jungle-lap.funamoto.lol/> にある（英語は `/en/`）。
 画面は日本語と英語で、既定は OS の言語に合わせる（日本語でなければ英語）。英語の README（[README.en.md](README.en.md)）は使う人向けの節だけを訳してある。
 旧名は Jungle Clear である。
 2026-12-02 に [kumewata/lol-tools](https://github.com/kumewata/lol-tools) の `apps/jungle-clear` から、履歴ごとこのリポジトリに移した（PR 番号 `#27`〜`#67` は lol-tools の PR を指す）。
@@ -31,7 +31,7 @@ Jungle Lap isn't endorsed by Riot Games and doesn't reflect the views or opinion
 
 動く条件：64 ビットの Windows 10（1903 以降）か Windows 11 と、League of Legends の練習ツール。
 
-1. [最新版のインストーラ](https://github.com/kumewata/jungle-lap/releases/latest/download/Jungle.Lap_x64-setup.exe)（`Jungle.Lap_x64-setup.exe`）を落とす。ほかの版は [Releases](https://github.com/kumewata/jungle-lap/releases) にあり、名前に版が入った `Jungle.Lap_<版>_x64-setup.exe` も同じ中身である。
+1. [最新版のインストーラ](https://funamoto.lol/jungle-lap/download)（`Jungle.Lap_x64-setup.exe`）を落とす。ほかの版は [Releases](https://github.com/funamoto-lol/jungle-lap/releases) にあり、名前に版が入った `Jungle.Lap_<版>_x64-setup.exe` も同じ中身である。
 2. 落としたファイルを実行する。インストーラに署名をしていないので、「Windows によって PC が保護されました」（Microsoft Defender SmartScreen）が出る。
 3. 「詳細情報」を押し、出てきた「実行」を押す。
 4. インストーラの指示どおりに進める。管理者権限は要らず、自分のユーザーにだけ入る。
