@@ -8,10 +8,10 @@ A Windows practice app for League of Legends junglers.
 It times your full clear camp by camp, compares each split with a reference, and shows whether you lost the time traveling or fighting.
 The page for players (screens, install, how to use it) is at <https://kumewata.github.io/jungle-lap/en/>.
 
-It tracks runs only in the Practice Tool (`gameData.gameMode` is `PRACTICETOOL` in the Live Client Data API).
-In ranked, normal and every other mode it records nothing (no screen recording either), and the header says Not Practice Tool.
+It tracks runs only in Practice Tool (`gameData.gameMode` is `PRACTICETOOL` in the Live Client Data API).
+In ranked, normal and every other mode it records nothing (no screen recording either), and the header says **Not Practice Tool**.
 
-The app shows Japanese or English. It follows your Windows language (English unless it is Japanese), and you can switch it under Language at the bottom of the window.
+The app shows Japanese or English. It follows your Windows language (English unless it is Japanese), and you can switch it under **Language** at the bottom of the window.
 
 This README covers what players need. The developer notes (how detection works, the data file, the recording format, the build) are in the Japanese [README.md](README.md), and the UI guidelines are in [DESIGN.md](DESIGN.md).
 
@@ -32,31 +32,32 @@ Jungle Lap isn't endorsed by Riot Games and doesn't reflect the views or opinion
 Requirements: 64-bit Windows 10 (1903 or later) or Windows 11, and the League of Legends Practice Tool.
 
 1. Download [the latest installer](https://github.com/kumewata/jungle-lap/releases/latest/download/Jungle.Lap_x64-setup.exe) (`Jungle.Lap_x64-setup.exe`). Other versions are on [Releases](https://github.com/kumewata/jungle-lap/releases); `Jungle.Lap_<version>_x64-setup.exe` there is the same file with the version in its name.
-2. Run the file. The installer is not signed, so Windows shows Windows protected your PC (Microsoft Defender SmartScreen).
-3. Click More info, then Run anyway.
+2. Run the file. The installer is not signed, so Windows shows **Windows protected your PC** (Microsoft Defender SmartScreen).
+3. Click **More info**, then **Run anyway**.
 4. Follow the installer. It needs no administrator rights and installs for your user only.
 5. Start Jungle Lap from the Start menu and enter a Practice Tool game.
 
 - To update, install the new setup.exe the same way (there is no auto-update yet). Your data stays.
-- To remove it, uninstall Jungle Lap from Windows Settings → Apps → Installed apps. If the uninstaller offers Delete the application data and you tick it, your runs and routes (`%APPDATA%\dev.kumewata.junglelap\`) go too. Recordings (`Jungle Lap` in Videos) stay.
-- On a PC with Smart App Control turned on (Windows 11), unsigned apps may be blocked.
+- To remove it, uninstall Jungle Lap from Windows **Settings → Apps → Installed apps**. If the uninstaller offers **Delete the application data** and you tick it, your runs and routes (`%APPDATA%\dev.kumewata.junglelap\`) go too. Recordings (`Jungle Lap` in Videos) stay.
+- On a PC with **Smart App Control** turned on (Windows 11), unsigned apps may be blocked.
 
 ### Moving from Jungle Clear (the old name)
 
 Jungle Lap installs as a separate app and does not replace Jungle Clear.
 On its first start, if it has no data of its own, it copies the data from Jungle Clear's folder (`%APPDATA%\dev.kumewata.jungleclear\`) and renames the recordings folder `Jungle Clear` to `Jungle Lap`. The old data folder is left as it is.
-Check that your routes, references, runs and recordings are there, then uninstall Jungle Clear (leave Delete the application data unticked).
+Check that your routes, references, runs and recordings are there, then uninstall Jungle Clear (leave **Delete the application data** unticked).
+Runs you track in Jungle Clear after Jungle Lap's first start are not copied.
 
 ## How to use it
 
-Click Guide at the top of the window for a step-by-step practice guide. In short:
+Click **Guide** at the top of the window for a step-by-step practice guide. In short:
 
-1. **Pick a route.** Use a built-in one (Red start, 6 camps or Blue start, 6 camps) or make your own with Make a route by clicking the camps in order.
-2. **Make a reference.** Enter the in-game time each camp died (e.g. `1:42`), enter them with keys while watching a YouTube clear, or turn one of your completed runs into a reference.
-3. **Clear in the Practice Tool.** Each kill fills the split table. A time reset ends the run, and it is kept under Past runs.
-4. **Review the recording.** From the worst split and the Next: line, open the moment in the app's own recording. Mark when you engage (`A`) and leave (`D`) a camp to split travel from fight exactly.
-5. **Watch your progress** with Stats and Trend: find the camps you lose time on and the ones that vary, practice them, and check whether your recent runs changed.
+1. **Pick a route.** Use a built-in one (“Red start, 6 camps” or “Blue start, 6 camps”) or make your own with **Make a route** by clicking the camps in order.
+2. **Make a reference.** Enter the in-game time each camp died (e.g. `1:42`), enter them with keys while watching a YouTube clear (**Type while watching**), or turn one of your completed runs into a reference (**Use a run as the reference**).
+3. **Clear in Practice Tool.** Each kill fills the split table. A time reset ends the run, and it is kept under **Past runs**.
+4. **Review the recording.** From the **Biggest loss** and **Next:** lines, open the moment in the app's own recording. Mark when you engage (`A`) and leave (`D`) a camp to split travel from fight exactly.
+5. **Watch your progress** with **Stats** and **Trend**: find the camps you lose time on and the ones that vary, practice them, and check whether your recent runs changed.
 
-Turn off Track in the header for practice that is not a full clear (combos, ganks, trying another route). While it is off the app saves no runs and records nothing.
+Uncheck **Track** in the header for practice that is not a full clear (combos, ganks, trying another route). While it is off the app saves no runs and records nothing.
 
 Recording works on Windows only. It needs about 60 MB a minute, and the app deletes its oldest recordings once they pass 20 GB in total.

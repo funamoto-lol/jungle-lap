@@ -29,6 +29,8 @@ Jungle Lap isn't endorsed by Riot Games and doesn't reflect the views or opinion
 
 ## 入れ方（Windows）
 
+動く条件：64 ビットの Windows 10（1903 以降）か Windows 11 と、League of Legends の練習ツール。
+
 1. [最新版のインストーラ](https://github.com/kumewata/jungle-lap/releases/latest/download/Jungle.Lap_x64-setup.exe)（`Jungle.Lap_x64-setup.exe`）を落とす。ほかの版は [Releases](https://github.com/kumewata/jungle-lap/releases) にあり、名前に版が入った `Jungle.Lap_<版>_x64-setup.exe` も同じ中身である。
 2. 落としたファイルを実行する。インストーラに署名をしていないので、「Windows によって PC が保護されました」（Microsoft Defender SmartScreen）が出る。
 3. 「詳細情報」を押し、出てきた「実行」を押す。
