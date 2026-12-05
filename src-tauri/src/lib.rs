@@ -33,9 +33,14 @@ use tracker::Tracker;
 use trend::{Trend, TrendFilter, route_trend};
 
 const POLL_INTERVAL: Duration = Duration::from_millis(250);
-/// Consecutive failed polls (2 s) before the game counts as gone.
+/// Consecutive failed polls before the game counts as gone: 2 s when the
+/// connection is refused, about 10 s when each request times out (`live`).
 const DISCONNECT_AFTER: u32 = 8;
 const HISTORY_LEN: usize = 20;
+/// `gameTime` the first poll of a game may have and still be its start. A
+/// practice-tool reset does not move `gameTime` back, so a later first poll
+/// (the app opened mid-game) cannot tell whether a reset just happened.
+const GAME_START_WITHIN: f64 = 5.0;
 
 struct App {
     store: Store,
@@ -53,9 +58,11 @@ struct App {
     recorder: Recorder,
     /// Nothing is saved or recorded until the tracker sees a reset or another
     /// game starts: the next trial would not start at a reset. Set when
-    /// trials are turned on in the middle of a practice game, and when a
-    /// route change or a dropout closes the running trial in the middle of
-    /// one (the next poll would start a trial mid-clear). A route change or
+    /// trials are turned on in the middle of a practice game, when the first
+    /// poll of a game is past its start (`GAME_START_WITHIN`: the app opened
+    /// mid-game), and when a route change or a dropout closes the running
+    /// trial in the middle of one (the next poll would start a trial
+    /// mid-clear). A route change or
     /// a dropout closes the running trial without a reset, so this outlives it.
     skip: bool,
     /// `gameTime` of the latest practice poll, kept through a dropout but
@@ -125,8 +132,9 @@ struct Snapshot {
     trend: TrendView,
     /// Whether practice-tool games make trials (`Settings::record_trials`).
     record_trials: bool,
-    /// The running trial did not start at a reset (`App::skip`), so it is
-    /// not recorded: the next reset starts the next one that is.
+    /// In a practice game, the running trial did not start at a reset
+    /// (`App::skip`), so it is not recorded: the next reset starts the next
+    /// one that is. False out of a game: the next game starts at its start.
     awaiting_reset: bool,
     recording: RecordStatus,
     /// The language chosen for the window (`Settings::language`), `None`
@@ -201,6 +209,9 @@ impl App {
                 let new_game = self
                     .last_game_time
                     .is_some_and(|t| sample.game_time < t - tolerance);
+                if self.last_game_time.is_none() && sample.game_time > GAME_START_WITHIN {
+                    self.skip = true;
+                }
                 self.last_game_time = Some(sample.game_time);
                 let before = self.tracker.current().map(|t| t.id);
                 let mut closed = self.tracker.feed(sample);
@@ -471,7 +482,10 @@ impl App {
             trend: self.trend(),
             route,
             record_trials: self.store.settings.record_trials,
-            awaiting_reset: self.store.settings.record_trials && self.skip,
+            awaiting_reset: self.store.settings.record_trials
+                && self.skip
+                && self.connected
+                && self.other_mode.is_none(),
             recording: self.recorder.status(&self.store.settings.recording),
             language: self.store.settings.language.clone(),
         }
@@ -1490,8 +1504,8 @@ mod tests {
         for _ in 0..DISCONNECT_AFTER {
             app.observe(Err("gone".into()), 1, 0);
         }
-        assert!(app.snapshot().awaiting_reset);
         rest_of_the_clear(&mut app);
+        assert!(app.snapshot().awaiting_reset);
         assert_eq!(app.store.trials.len(), 1, "{:?}", app.store.trials);
         assert_eq!(app.store.trials[0].started_at, 0.0);
         for s in one_kill_from(200.0) {
@@ -1499,5 +1513,62 @@ mod tests {
         }
         assert_eq!(app.store.trials.len(), 2);
         assert_eq!(app.store.trials[1].started_at, 200.0);
+    }
+
+    /// Leaving a game is a dropout too. Out of a game the screen does not
+    /// say "from the next reset": the next game is recorded from its start.
+    #[test]
+    fn the_wait_is_shown_only_in_the_game() {
+        let mut app = app("wait-shown-in-game");
+        for s in one_kill() {
+            app.observe(practice(s), 1, 0);
+        }
+        for _ in 0..DISCONNECT_AFTER {
+            app.observe(Err("gone".into()), 1, 0);
+        }
+        assert!(!app.snapshot().connected);
+        assert!(!app.snapshot().awaiting_reset, "shown in the lobby");
+        // Back in the same game: waiting for the reset.
+        app.observe(practice(one_kill_from(75.0)[0]), 1, 0);
+        assert!(app.snapshot().awaiting_reset);
+        // Another game: recorded from its start.
+        for _ in 0..DISCONNECT_AFTER {
+            app.observe(Err("gone".into()), 1, 0);
+        }
+        for s in one_kill() {
+            app.observe(practice(s), 1, 0);
+        }
+        assert!(!app.snapshot().awaiting_reset);
+        let started: Vec<f64> = app.store.trials.iter().map(|t| t.started_at).collect();
+        assert_eq!(started, vec![0.0, 0.0]);
+    }
+
+    /// The app opened in the middle of a practice game: the first poll is
+    /// not at a reset, so nothing is saved until the next one.
+    #[test]
+    fn opening_the_app_mid_game_waits_for_the_reset() {
+        let mut app = app("opened-mid-game");
+        rest_of_the_clear(&mut app);
+        assert!(app.store.trials.is_empty(), "{:?}", app.store.trials);
+        assert!(app.tracked().is_none(), "would record on Windows");
+        assert!(app.snapshot().awaiting_reset);
+        for s in one_kill_from(200.0) {
+            app.observe(practice(s), 1, 0);
+        }
+        let started: Vec<f64> = app.store.trials.iter().map(|t| t.started_at).collect();
+        assert_eq!(started, vec![200.0]);
+        assert!(!app.snapshot().awaiting_reset);
+    }
+
+    /// A first poll at the start of the game is the game's start.
+    #[test]
+    fn opening_the_app_at_the_start_of_a_game_records_from_it() {
+        let mut app = app("opened-at-start");
+        for s in one_kill_from(GAME_START_WITHIN) {
+            app.observe(practice(s), 1, 0);
+        }
+        assert!(!app.snapshot().awaiting_reset);
+        assert_eq!(app.store.trials.len(), 1);
+        assert_eq!(app.store.trials[0].started_at, GAME_START_WITHIN);
     }
 }
