@@ -1,6 +1,7 @@
 // The reference form's video player for entering times by key (src/capture.ts):
 // plays the typed YouTube URL and turns key presses into form entries.
-import { type Camp, CAMP_LABELS, clock, escapeHtml } from "./splits.ts";
+import { t } from "./i18n/index.ts";
+import { type Camp, campLabel, clock, escapeHtml } from "./splits.ts";
 import { anchorTime, embedUrl, parseClock, videoClock, videoId } from "./refvideo.ts";
 import {
   type Draft,
@@ -82,10 +83,14 @@ function describe(edits: Edit[]): string {
     .filter((e) => e.value !== "")
     .map(({ slot, value }) =>
       slot.field === "anchor"
-        ? `動画 ${value} を合わせる場面`
-        : `${CAMP_LABELS[camps[slot.index]] ?? ""} の${slot.field === "kill" ? "撃破" : "殴り始め"} ${value}`,
+        ? t("capture.wrote.anchor", { value })
+        : t("capture.wrote.time", {
+            camp: camps[slot.index] ? campLabel(camps[slot.index]) : "",
+            field: t(slot.field === "kill" ? "moment.kill" : "moment.start"),
+            value,
+          }),
     )
-    .join("、");
+    .join(t("sep.list"));
 }
 
 function edit(edits: Edit[] | string) {
@@ -95,15 +100,15 @@ function edit(edits: Edit[] | string) {
   writeDraft(draft);
   note("");
   const wrote = describe(edits);
-  $("capture-last").textContent = wrote ? `入れた: ${wrote}` : "時刻を空にした";
+  $("capture-last").textContent = wrote ? t("capture.last", { what: wrote }) : t("capture.cleared");
 }
 
 function undo() {
   const edits = undoStack.pop();
-  if (!edits) return note("取り消せる入力がありません");
+  if (!edits) return note(t("capture.nothingToUndo"));
   writeDraft(apply(readDraft(), edits).draft);
   note("");
-  $("capture-last").textContent = "1 つ取り消した";
+  $("capture-last").textContent = t("capture.undone");
 }
 
 function seek(seconds: number) {
@@ -119,7 +124,7 @@ function setRate(rate: number) {
 
 function open() {
   const id = videoId($<HTMLInputElement>("reference-video-url").value);
-  if (!id) return note("YouTube の動画の URL を入れてください（例: https://www.youtube.com/watch?v=…）");
+  if (!id) return note(t("capture.badUrl"));
   const anchor = parseVideoClock($<HTMLInputElement>("reference-video-anchor").value);
   const from = anchor === null ? 0 : Math.max(0, anchor - 5);
   const wasOpen = isOpen();
@@ -148,21 +153,27 @@ function tick() {
   const camps = route();
   const video = now();
   const game = camps[0] ? gameAt(d, video, camps[0]) : null;
-  const at = `動画 ${videoClock(video)}${game === null ? "" : ` ・ ゲーム内 ${clock(game)}`} ・ ${playback.rate} 倍速`;
+  const at = [
+    t("capture.at.video", { time: videoClock(video) }),
+    game === null ? "" : t("capture.at.game", { time: clock(game) }),
+    t("capture.at.rate", { rate: playback.rate }),
+  ]
+    .filter(Boolean)
+    .join(t("sep.item"));
   if ($("capture-at").textContent !== at) $("capture-at").textContent = at;
 
   const camp = (i: number | null) =>
-    i === null || !camps[i] ? "（なし）" : `<strong>${escapeHtml(CAMP_LABELS[camps[i]])}</strong>`;
+    i === null || !camps[i] ? t("capture.noCamp") : `<strong>${escapeHtml(campLabel(camps[i]))}</strong>`;
   const keys = [
-    `<kbd>S</kbd> ここを ${camp(0)} の殴り始め（ゲーム内 ${clock(anchorTime(parseClock(d.starts[0] ?? ""), camps[0]))}）にする`,
-    `<kbd>K</kbd> 撃破 → ${camp(nextKill(d))}`,
-    `<kbd>A</kbd> 殴り始め → ${camp(nextStart(d))}`,
-    "<kbd>Z</kbd> 取り消し",
-    "<kbd>Space</kbd> 再生/停止",
-    "<kbd>,</kbd><kbd>.</kbd> 0.1 秒",
-    "<kbd>←</kbd><kbd>→</kbd> 2 秒",
-    "<kbd>&lt;</kbd><kbd>&gt;</kbd> 速度",
-  ].join(" ・ ");
+    t("captureKeys.sync", { camp: camp(0), time: clock(anchorTime(parseClock(d.starts[0] ?? ""), camps[0])) }),
+    t("captureKeys.kill", { camp: camp(nextKill(d)) }),
+    t("captureKeys.start", { camp: camp(nextStart(d)) }),
+    t("keys.undo"),
+    t("keys.playPause"),
+    t("captureKeys.fine"),
+    t("keys.skip2"),
+    t("captureKeys.rate"),
+  ].join(t("sep.item"));
   if (shownKeys !== keys) $("capture-keys").innerHTML = shownKeys = keys;
   requestAnimationFrame(tick);
 }
@@ -177,10 +188,10 @@ function onKey(e: KeyboardEvent) {
   else if (key === "z") undo();
   else if (key === " ") command(playback.playing ? "pauseVideo" : "playVideo");
   else if (key === "," || key === ".") {
-    const t = now();
+    const from = now();
     command("pauseVideo");
     playback = { ...playback, playing: false };
-    seek(t + (key === "," ? -FINE_STEP : FINE_STEP));
+    seek(from + (key === "," ? -FINE_STEP : FINE_STEP));
   } else if (key === "ArrowLeft" || key === "ArrowRight") seek(now() + (key === "ArrowLeft" ? -SKIP : SKIP));
   else if (key === "<" || key === ">") setRate(stepRate(playback.rate, key === "<" ? -1 : 1));
   else return;
@@ -195,7 +206,7 @@ export function installCapture(options: { route: () => Camp[]; changed: () => vo
   const frame = $<HTMLIFrameElement>("capture-frame");
   command = connect(frame, (event, info) => {
     if (event === "onError") {
-      playerError = `この動画はアプリ内で再生できません（YouTube のエラー ${info}）。時刻は手で入れてください。`;
+      playerError = t("capture.playerError", { code: String(info) });
       note("");
     }
     if (event === "onPlaybackRateChange" && typeof info === "number") {

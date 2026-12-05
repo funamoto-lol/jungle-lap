@@ -1,6 +1,7 @@
 // The trend section: a route's clear time over its completed trials, the
 // first trials against the latest, and the same per segment.
-import { type Camp, CAMP_LABELS, NOISE, cellSeconds, clock, dateTime, delta, signed, tile, tileRow } from "./splits.ts";
+import { t } from "./i18n/index.ts";
+import { type Camp, NOISE, campLabel, cellSeconds, clock, dateTime, delta, signed, tile, tileRow } from "./splits.ts";
 import type { ChampionFilter } from "./stats.ts";
 
 // Mirrors the Rust types in src-tauri/src/trend.rs and `TrendView` in src-tauri/src/lib.rs.
@@ -47,7 +48,7 @@ export type Trend = {
 /** The choices of how many trials the first and recent averages take. */
 export function countOptions(n: number): [string, string][] {
   const counts = [...new Set([1, 2, 3, 5, 10, n])].sort((a, b) => a - b);
-  return counts.map((c) => [String(c), `${c} 回`]);
+  return counts.map((c) => [String(c), t("count.times", { count: c })]);
 }
 
 // Without the DOM, so the tests can run it.
@@ -82,9 +83,9 @@ function step(span: number): number {
 
 /** What a point on the chart is called, for its tooltip and screen readers. */
 function pointLabel(trend: Trend, p: TrendTrial): string {
-  const marks = [p.id === trend.best_id ? "ベスト" : "", p.id === trend.latest_id ? "最新" : ""].filter(Boolean);
+  const marks = [p.id === trend.best_id ? t("trend.best") : "", p.id === trend.latest_id ? t("trend.latest") : ""].filter(Boolean);
   const head = [`#${p.number}`, trialDate(p.started_at_ms), p.champion ?? "", clock(p.clear)].filter(Boolean).join(" ");
-  return marks.length ? `${head}（${marks.join("、")}）` : head;
+  return marks.length ? t("trend.pointMarks", { head, marks: marks.join(t("sep.list")) }) : head;
 }
 
 /**
@@ -95,7 +96,7 @@ function pointLabel(trend: Trend, p: TrendTrial): string {
  * point carries `data-trial`.
  */
 export function trendChart(trend: Trend, width: number): string {
-  const points = trend.trials.filter((t) => !t.excluded);
+  const points = trend.trials.filter((trial) => !trial.excluded);
   if (points.length === 0) return "";
   const height = 230;
   // The right pad holds the reference's name, outside the plot, so it never
@@ -139,17 +140,17 @@ export function trendChart(trend: Trend, width: number): string {
     trend.reference === null
       ? ""
       : `<line class="reference" x1="${pad.left}" x2="${pad.left + plotW}" y1="${f(y(trend.reference))}" y2="${f(y(trend.reference))}"/>` +
-        `<text class="reference-label" x="${pad.left + plotW + 6}" y="${f(y(trend.reference) - 3)}" text-anchor="start"><tspan>お手本</tspan><tspan x="${pad.left + plotW + 6}" dy="1.2em">${clock(trend.reference)}</tspan></text>`;
+        `<text class="reference-label" x="${pad.left + plotW + 6}" y="${f(y(trend.reference) - 3)}" text-anchor="start"><tspan>${escape(t("header.reference"))}</tspan><tspan x="${pad.left + plotW + 6}" dy="1.2em">${clock(trend.reference)}</tspan></text>`;
   const line =
     points.length > 1
       ? `<polyline class="line" points="${points.map((p) => `${f(x(p.number))},${f(y(p.clear))}`).join(" ")}"/>`
       : "";
   // Excluded trials keep their place on the axis, so the gap they leave is explained.
   const gaps = trend.trials
-    .filter((t) => t.excluded)
+    .filter((trial) => trial.excluded)
     .map(
-      (t) =>
-        `<text class="excluded-mark" x="${f(x(t.number))}" y="${f(bottom - 4)}" text-anchor="middle"><title>#${t.number} 集計外</title>×</text>`,
+      (trial) =>
+        `<text class="excluded-mark" x="${f(x(trial.number))}" y="${f(bottom - 4)}" text-anchor="middle"><title>${escape(t("trend.excludedMark", { number: trial.number }))}</title>×</text>`,
     )
     .join("");
   const dots = points
@@ -164,7 +165,7 @@ export function trendChart(trend: Trend, width: number): string {
           ? `<circle class="mark-thick" cx="${cx}" cy="${cy}" r="6"/>`
           : `<circle class="mark" cx="${cx}" cy="${cy}" r="4"/>`;
       const label = pointLabel(trend, p);
-      return `<g class="point" data-trial="${p.id}" tabindex="0" role="button" aria-label="${escape(label)}"><title>${escape(label)}。押すとこの試行を開く</title><circle class="hit" cx="${cx}" cy="${cy}" r="12"/><circle class="focus-ring" cx="${cx}" cy="${cy}" r="${best ? 12 : 10}"/>${shape}</g>`;
+      return `<g class="point" data-trial="${p.id}" tabindex="0" role="button" aria-label="${escape(label)}"><title>${escape(t("trend.point.title", { label }))}</title><circle class="hit" cx="${cx}" cy="${cy}" r="12"/><circle class="focus-ring" cx="${cx}" cy="${cy}" r="${best ? 12 : 10}"/>${shape}</g>`;
     })
     .join("");
   // Names of the special points. The best is the lowest point, so the line
@@ -197,12 +198,12 @@ export function trendChart(trend: Trend, width: number): string {
       `<text class="point-name" x="${f(nx)}" y="${f(place === "below" ? below : py - 13)}" text-anchor="${anchor}">${text}</text>`,
     );
   };
-  if (bestP && latestP && bestP === latestP) name(bestP, "ベスト、最新", "below");
+  if (bestP && latestP && bestP === latestP) name(bestP, escape(t("trend.bestAndLatest")), "below");
   else {
-    if (bestP) name(bestP, "ベスト", "below");
-    if (latestP) name(latestP, "最新", y(latestP.clear) - 13 < pad.top - 8 ? "below" : "above");
+    if (bestP) name(bestP, escape(t("trend.best")), "below");
+    if (latestP) name(latestP, escape(t("trend.latest")), y(latestP.clear) - 13 < pad.top - 8 ? "below" : "above");
   }
-  return `<svg class="trend-chart" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="クリアタイムの推移">
+  return `<svg class="trend-chart" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escape(t("trend.chart.label"))}">
     ${yTicks.join("")}${xTicks.join("")}
     ${reference}${line}${gaps}${dots}${names.join("")}
   </svg>`;
@@ -213,32 +214,35 @@ const diff = (a: number | null, b: number | null) => (a === null || b === null ?
 /** The numbers above the chart: the recent average and the best against the reference first. */
 export function trendTiles(trend: Trend): string {
   if (trend.counted === 0) return "";
-  const vsRef = (v: number | null) => (trend.reference === null || v === null ? [] : [`お手本差 ${delta(diff(v, trend.reference))}`]);
+  const vsRef = (v: number | null) =>
+    trend.reference === null || v === null ? [] : [t("tile.vsRef", { delta: delta(diff(v, trend.reference)) })];
   const tiles: string[] = [];
   if (trend.n > 0) {
     tiles.push(
-      tile(`直近 ${trend.n} 回の平均`, clock(trend.recent), [...vsRef(trend.recent), `最初から ${change(trend.change)}`]),
+      tile(t("trend.tile.recent", { count: trend.n }), clock(trend.recent), [
+        ...vsRef(trend.recent),
+        t("trend.tile.change", { change: change(trend.change) }),
+      ]),
     );
   }
-  tiles.push(tile("ベスト", clock(trend.best), vsRef(trend.best)));
-  if (trend.n > 0) tiles.push(tile(`最初 ${trend.n} 回の平均`, clock(trend.first)));
-  if (trend.reference !== null) tiles.push(tile("お手本", clock(trend.reference)));
+  tiles.push(tile(t("tile.best"), clock(trend.best), vsRef(trend.best)));
+  if (trend.n > 0) tiles.push(tile(t("trend.tile.first", { count: trend.n }), clock(trend.first)));
+  if (trend.reference !== null) tiles.push(tile(t("header.reference"), clock(trend.reference)));
   return tileRow(tiles);
 }
 
 /** How many trials are counted, in one or two sentences; the definitions are in the guide. */
 export function trendNote(trend: Trend, asked: number): string {
   const excluded = trend.trials.length - trend.counted;
-  const left = [
-    excluded ? `外した ${excluded} 件` : "",
-    trend.early_kills ? `湧く前の撃破がある ${trend.early_kills} 件` : "",
+  const items = [
+    excluded ? t("trend.note.excluded", { count: excluded }) : "",
+    trend.early_kills ? t("trend.note.early", { count: trend.early_kills }) : "",
   ].filter(Boolean);
-  const parts = [`完走 ${trend.counted} 件${left.length ? `（${left.join("と、")}は入れない）` : ""}。`];
-  if (trend.counted === 1) parts.push("最初と直近を比べるには、完走が 2 回以上要る。");
-  else if (trend.counted > 1 && trend.n < asked) {
-    parts.push(`完走が ${trend.counted} 回なので、最初と直近を ${trend.n} 回ずつで比べる。`);
-  }
-  return `<p class="hint">${parts.join("")}</p>`;
+  const left = items.length ? t("trend.note.left", { items: items.join(t("trend.note.join")) }) : "";
+  const parts = [t("trend.note.counted", { count: trend.counted, left })];
+  if (trend.counted === 1) parts.push(t("trend.note.one"));
+  else if (trend.counted > 1 && trend.n < asked) parts.push(t("trend.note.fewer", { count: trend.counted, n: trend.n }));
+  return `<p class="hint">${parts.join(t("sep.between"))}</p>`;
 }
 
 /** The segment furthest behind the reference on the recent average, as the next thing to check. */
@@ -250,16 +254,19 @@ export function nextSegment(trend: Trend, routeCamps: Camp[]): string {
     if (d !== null && d > NOISE && (worst < 0 || d > trend.segments[worst].recent_vs_reference!)) worst = i;
   });
   if (worst < 0) {
-    return trend.segments.some((s) => s.recent_vs_reference !== null)
-      ? `<p class="loss">どの区間も、直近の平均とお手本の差が 0.5 秒以内。</p>`
-      : "";
+    return trend.segments.some((s) => s.recent_vs_reference !== null) ? `<p class="loss">${t("trend.next.none")}</p>` : "";
   }
   const s = trend.segments[worst];
-  return `<p class="loss">次: <strong>${segmentName(s.camp, worst, routeCamps)}</strong>（直近−お手本 ${delta(s.recent_vs_reference)}）。録画で移動と戦闘のどちらで遅れたかを確かめる。</p>`;
+  return `<p class="loss">${t("trend.next", {
+    segment: `<strong>${segmentName(s.camp, worst, routeCamps)}</strong>`,
+    delta: delta(s.recent_vs_reference),
+  })}</p>`;
 }
 
 function segmentName(camp: Camp, i: number, routeCamps: Camp[]): string {
-  return i === 0 ? `${CAMP_LABELS[camp]}（湧きから）` : `${CAMP_LABELS[routeCamps[i - 1] ?? camp]} → ${CAMP_LABELS[camp]}`;
+  return i === 0
+    ? t("trend.fromSpawn", { camp: campLabel(camp) })
+    : `${campLabel(routeCamps[i - 1] ?? camp)}${t("sep.arrow")}${campLabel(camp)}`;
 }
 
 /**
@@ -273,7 +280,7 @@ export function segmentTable(trend: Trend, routeCamps: Camp[]): string {
   const body = trend.segments
     .map(
       (s, i) => `<tr>
-        <td class="camp">${i === 0 ? `${CAMP_LABELS[s.camp]}<span class="count">（湧きから）</span>` : segmentName(s.camp, i, routeCamps)}</td>
+        <td class="camp">${i === 0 ? `${campLabel(s.camp)}<span class="count">${t("trend.fromSpawn.suffix")}</span>` : segmentName(s.camp, i, routeCamps)}</td>
         ${n > 0 ? `<td class="group-start">${secs(s.first)}</td><td>${secs(s.recent)}</td>` : ""}
         <td${n > 0 ? "" : ` class="group-start"`}>${secs(s.best)}</td>
         ${hasRef ? `<td class="group-start">${secs(s.reference)}</td>` : ""}
@@ -283,29 +290,24 @@ export function segmentTable(trend: Trend, routeCamps: Camp[]): string {
     )
     .join("");
   const head = [
-    `<th class="camp">区間</th>`,
-    n > 0 ? `<th class="group-start">最初 ${n} 回（秒）</th><th>直近 ${n} 回（秒）</th>` : "",
-    `<th${n > 0 ? "" : ` class="group-start"`} title="区間ごとの一番速い値。同じ試行とは限らない">ベスト（秒）</th>`,
-    hasRef ? `<th class="group-start">お手本（秒）</th>` : "",
-    n > 0 && hasRef ? `<th class="group-start primary" title="直近の平均 − お手本（＋がまだ遅い）">直近−お手本</th>` : "",
-    n > 0 ? `<th${hasRef ? "" : ` class="group-start"`} title="直近の平均 − 最初の平均（−が速くなった）">最初から</th>` : "",
+    `<th class="camp">${t("col.segment")}</th>`,
+    n > 0 ? `<th class="group-start">${t("trend.col.first", { count: n })}</th><th>${t("trend.col.recent", { count: n })}</th>` : "",
+    `<th${n > 0 ? "" : ` class="group-start"`} title="${escape(t("trend.col.best.title"))}">${t("trend.col.best")}</th>`,
+    hasRef ? `<th class="group-start">${t("trend.col.ref")}</th>` : "",
+    n > 0 && hasRef ? `<th class="group-start primary" title="${escape(t("trend.col.vsRef.title"))}">${t("trend.col.vsRef")}</th>` : "",
+    n > 0 ? `<th${hasRef ? "" : ` class="group-start"`} title="${escape(t("trend.col.change.title"))}">${t("trend.col.change")}</th>` : "",
   ].join("");
   // Both deltas grey out by the same rule; only the one against the reference
   // is coloured (DESIGN.md「色」), so the legend says why 最初から is black.
-  const legend =
-    n === 0
-      ? ""
-      : hasRef
-        ? `<p class="legend">どの差も 0.5 秒以下は誤差として灰色。赤と緑は「直近−お手本」だけで、「最初から」は自分どうしの差なので色を付けない。</p>`
-        : `<p class="legend">0.5 秒以下は誤差として灰色。</p>`;
-  return `<h4>区間ごとの変化</h4>${nextSegment(trend, routeCamps)}<div class="table-scroll"><table class="trend-segments">
+  const legend = n === 0 ? "" : `<p class="legend">${t(hasRef ? "trend.legend.ref" : "trend.legend.plain")}</p>`;
+  return `<h4>${t("trend.segments.title")}</h4>${nextSegment(trend, routeCamps)}<div class="table-scroll"><table class="trend-segments">
     <thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>${legend}`;
 }
 
 /** The "集計に入れる" switch of a finished trial; unchecked leaves it out of the stats and the trend. */
 export function includeSwitch(id: number, excluded: boolean, label: { text?: string; aria?: string } = {}): string {
   const aria = label.aria ? ` aria-label="${escape(label.aria)}"` : "";
-  return `<label class="include" title="外すと推移と集計（自己ベスト・平均・ばらつき）に入れない。試行は残る"><input type="checkbox" data-include="${id}"${excluded ? "" : " checked"}${aria} />${label.text ? ` ${label.text}` : ""}</label>`;
+  return `<label class="include" title="${escape(t("include.title"))}"><input type="checkbox" data-include="${id}"${excluded ? "" : " checked"}${aria} />${label.text ? ` ${label.text}` : ""}</label>`;
 }
 
 /**
@@ -322,29 +324,31 @@ export function trialTable(
   if (trend.trials.length === 0) return "";
   const rows = [...trend.trials]
     .reverse()
-    .map((t) => {
+    .map((trial) => {
       const marks = [
-        t.excluded ? `<span class="excluded-badge" title="推移と集計に入れていない">集計外</span>` : "",
-        t.id === trend.best_id ? `<span class="trend-badge">ベスト</span>` : "",
-        t.id === trend.latest_id ? `<span class="trend-badge">最新</span>` : "",
+        trial.excluded ? `<span class="excluded-badge" title="${escape(t("excluded.title"))}">${t("excluded.badge")}</span>` : "",
+        trial.id === trend.best_id ? `<span class="trend-badge">${t("trend.best")}</span>` : "",
+        trial.id === trend.latest_id ? `<span class="trend-badge">${t("trend.latest")}</span>` : "",
       ].join("");
-      const where = reviewable(t.id) ? "「これまでの試行」" : "「録画で見直す」";
-      return `<tr data-trend-row="${t.id}"${t.excluded ? ` class="excluded"` : ""}>
-        <td class="camp"><button type="button" class="link trial-no" data-goto="${t.id}" title="${where}でこの試行を開く">#${t.number}</button>${marks}</td>
-        <td class="include-cell">${includeSwitch(t.id, t.excluded, { aria: `#${t.number} を集計に入れる` })}</td>
-        <td class="text">${trialDate(t.started_at_ms)}</td>
-        <td class="text">${escape(t.champion ?? "")}</td>
-        <td class="clear group-start">${clock(t.clear)}</td>
-        ${t.segments.map((s) => `<td>${s.toFixed(1)}</td>`).join("")}
+      const where = t(reviewable(trial.id) ? "trend.where.history" : "trend.where.review");
+      return `<tr data-trend-row="${trial.id}"${trial.excluded ? ` class="excluded"` : ""}>
+        <td class="camp"><button type="button" class="link trial-no" data-goto="${trial.id}" title="${escape(t("trend.open.title", { where }))}">#${trial.number}</button>${marks}</td>
+        <td class="include-cell">${includeSwitch(trial.id, trial.excluded, { aria: t("trend.include.aria", { number: trial.number }) })}</td>
+        <td class="text">${trialDate(trial.started_at_ms)}</td>
+        <td class="text">${escape(trial.champion ?? "")}</td>
+        <td class="clear group-start">${clock(trial.clear)}</td>
+        ${trial.segments.map((s) => `<td>${s.toFixed(1)}</td>`).join("")}
       </tr>`;
     })
     .join("");
   return `<details class="trend-trials"${open ? " open" : ""}>
-    <summary>試行ごとのタイム（${trend.trials.length} 件）</summary>
+    <summary>${t("trend.trials.summary", { count: trend.trials.length })}</summary>
     <div class="table-scroll"><table class="trend-table">
       <thead><tr>
-        <th class="camp">回</th><th class="text" title="外すと推移と集計に入れない">集計に入れる</th><th class="text">日時</th><th class="text">チャンピオン</th><th class="group-start">クリア</th>
-        ${routeCamps.map((c) => `<th title="${CAMP_LABELS[c]}までの区間">${CAMP_LABELS[c]}（秒）</th>`).join("")}
+        <th class="camp">${t("trend.col.number")}</th><th class="text" title="${escape(t("trend.col.include.title"))}">${t("include.label")}</th><th class="text">${t("trend.col.date")}</th><th class="text">${t("trend.col.champion")}</th><th class="group-start">${t("trend.col.clear")}</th>
+        ${routeCamps
+          .map((c) => `<th title="${escape(t("trend.col.campSegment.title", { camp: campLabel(c) }))}">${t("trend.col.campSeconds", { camp: campLabel(c) })}</th>`)
+          .join("")}
       </tr></thead>
       <tbody>${rows}</tbody>
     </table></div>

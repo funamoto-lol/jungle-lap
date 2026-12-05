@@ -1,6 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 
 import type { Camp } from "./splits.ts";
+import { t } from "./i18n/index.ts";
+import { errorParts } from "./errors.ts";
 import { anchorTime, embedUrl, videoClock, videoId, videoOffset } from "./refvideo.ts";
 import { connect } from "./ytframe.ts";
 
@@ -67,7 +69,7 @@ export function setReference(next: VideoReference | null, firstCamp: Camp | unde
   if (videoId(usable?.video_url) !== videoId(reference?.video_url)) close();
   reference = usable;
   offset = anchor === null ? null : videoOffset(anchor, anchorTime(next?.fight_starts[0], firstCamp));
-  $("ref-video-title").textContent = reference ? `お手本「${reference.name}」の動画` : "";
+  $("ref-video-title").textContent = reference ? t("refVideo.title", { name: reference.name }) : "";
 }
 
 async function openInBrowser(seconds: number) {
@@ -76,7 +78,7 @@ async function openInBrowser(seconds: number) {
     await invoke("open_reference_video", { referenceId: reference.id, at: seconds });
     showNote(null);
   } catch (err) {
-    showNote(String(err));
+    showNote(errorParts(err).reason);
   }
 }
 
@@ -102,16 +104,14 @@ export function play(seconds: number) {
     frame().src = embedUrl(id, seconds);
   }
   showNote(null);
-  $("ref-video-at").textContent = `${videoClock(seconds)} から`;
+  $("ref-video-at").textContent = t("refVideo.at", { time: videoClock(seconds) });
   panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 
 /** YouTube's player error codes, for what to tell the user. */
 function errorText(code: unknown): string {
   const embedding = code === 101 || code === 150 || code === 153;
-  return embedding
-    ? `この動画はアプリ内で再生できません（YouTube のエラー ${code}）。「ブラウザで開く」で見てください。`
-    : `動画を再生できません（YouTube のエラー ${code}）。「ブラウザで開く」で見てください。`;
+  return t(embedding ? "refVideo.error.embed" : "refVideo.error.other", { code: String(code) });
 }
 
 window.addEventListener("DOMContentLoaded", () => {

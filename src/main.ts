@@ -8,30 +8,35 @@ import {
   type SplitRow,
   type StartSource,
   type Status,
-  CAMP_LABELS,
-  STATUS_LABELS,
+  CAMPS,
+  campLabel,
   clock,
   dateTime,
   deltaSummary,
+  escapeAttr,
   escapeHtml,
   installDetailToggle,
+  routeName,
   routeRows,
   signed,
   splitTable,
+  statusLabel,
 } from "./splits";
 import { refVideoOption, setReference } from "./refplayer";
 import { anchorLabel, parseClock, videoClock } from "./refvideo";
 import { installCapture, resetCapture } from "./captureui";
 import { installTrialEdit } from "./trialedit";
 import { saveThenReset } from "./form";
-import { type Field, errorMessage, errorParts } from "./errors";
+import { type BackendMessage, type Field, errorMessage, errorParts, messageText } from "./errors";
+import { setLanguage, t, translatePage } from "./i18n";
+import { LANGUAGES, detectLanguage, findLanguage, resolveLanguage } from "./i18n/languages";
 import { deleteNote, referenceListHtml } from "./referenceedit";
 import { type Route, type RouteUse, installRouteEdit, routeListHtml, routeLocks } from "./routeedit";
 import { type ReviewRequest, lacksRecording, ownVideoRequest, refreshRecorded, trialOwnVideo } from "./ownvideo";
 import {
   type Stats,
   type StatsFilter,
-  PERIODS,
+  periods,
   championOptions,
   championValue,
   parseChampion,
@@ -106,13 +111,15 @@ type Snapshot = {
   /** Trials were turned on mid-trial: the next reset starts the first recorded one. */
   awaiting_reset: boolean;
   recording: RecordStatus;
+  /** The language chosen in the settings; null follows the OS. */
+  language: string | null;
 };
 /** Recording of the game window, as `RecordStatus` in src-tauri/src/capture/mod.rs. */
 type RecordStatus = {
   enabled: boolean;
   supported: boolean;
   recording: string | null;
-  error: string | null;
+  error: BackendMessage | null;
 };
 
 const $ =<T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -135,22 +142,22 @@ function setOptions(select: HTMLSelectElement, options: [string, string][], sele
 }
 
 /** Plain-text label of a completed trial for the "make it a reference" picker. */
-function trialLabel(t: TrialView): string {
-  const attacks = t.marks.filter((m) => m.kind === "attack_start").length;
-  const last = t.rows[t.rows.length - 1]?.total_delta;
+function trialLabel(trial: TrialView): string {
+  const attacks = trial.marks.filter((m) => m.kind === "attack_start").length;
+  const last = trial.rows[trial.rows.length - 1]?.total_delta;
   return [
-    t.champion,
-    `最終撃破 ${clock(lastKill(t))}`,
-    last == null ? null : `総合差 ${signed(last)}`,
-    `殴り始めの印 ${attacks}/${t.kills.length}`,
+    trial.champion,
+    t("trial.lastKill", { time: clock(lastKill(trial)) }),
+    last == null ? null : t("trial.totalDelta", { delta: signed(last) }),
+    t("trial.attackMarks", { marks: attacks, kills: trial.kills.length }),
   ]
     .filter(Boolean)
-    .join(" ・ ");
+    .join(t("sep.item"));
 }
 
 /** Camps the trial really killed: kills before their camp spawned are left out. */
-function keptKills(t: TrialView): number {
-  return t.kills.length - t.ignored_kills;
+function keptKills(trial: TrialView): number {
+  return trial.kills.length - trial.ignored_kills;
 }
 
 /**
@@ -158,20 +165,30 @@ function keptKills(t: TrialView): number {
  * spawned. The words say what was left out; no count, since `ignored_kills`
  * also has the kills after the early one.
  */
-function earlyKillNote(t: TrialView): string {
-  if (t.ignored_kills === 0) return "";
-  return `<span class="gap" title="キャンプが湧く前（0:55、グロンプは 1:07）の撃破は、ショップの返金などを撃破と誤検出したもの。その撃破から先（${t.ignored_kills} 件）は表と集計に入れない">湧く前の撃破を除外</span>`;
+function earlyKillNote(trial: TrialView): string {
+  if (trial.ignored_kills === 0) return "";
+  return `<span class="gap" title="${escapeAttr(t("trial.earlyKill.title", { count: trial.ignored_kills }))}">${t("trial.earlyKill")}</span>`;
 }
 
 /** The "集計外" mark in a history entry's summary; the switch is inside the entry. */
-function excludedBadge(t: TrialView): string {
-  return t.excluded ? ` <span class="excluded-badge" title="推移と集計に入れていない">集計外</span>` : "";
+function excludedBadge(trial: TrialView): string {
+  return trial.excluded ? ` <span class="excluded-badge" title="${escapeAttr(t("excluded.title"))}">${t("excluded.badge")}</span>` : "";
 }
 
 /** The "集計に入れる" switch above a finished trial's table in the history. */
-function includeRow(t: TrialView): string {
-  if (t.status === "in_progress") return "";
-  return `<div class="include-row">${includeSwitch(t.id, t.excluded, { text: "集計に入れる" })}</div>`;
+function includeRow(trial: TrialView): string {
+  if (trial.status === "in_progress") return "";
+  return `<div class="include-row">${includeSwitch(trial.id, trial.excluded, { text: t("include.label") })}</div>`;
+}
+
+/** When, who, how it ended, and how far: the start of a history entry's line. */
+function trialHead(trial: TrialView): string[] {
+  return [dateTime(trial.started_at_ms), trial.champion ?? t("trial.championUnknown"), statusLabel(trial.status)];
+}
+
+/** A reference's name in a list, with its champion. */
+function referenceLabel(r: { name: string; champion: string | null }): string {
+  return r.champion ? t("reference.withChampion", { name: r.name, champion: r.champion }) : r.name;
 }
 
 let renderedRouteKey: string | null = null;
@@ -200,10 +217,16 @@ function setEditing(reference: Reference | null) {
   const anchor = reference?.video_anchor;
   $<HTMLInputElement>("reference-video-anchor").value = anchor == null ? "" : videoClock(anchor);
   showAnchorLabel();
+  labelReferenceForm();
+}
+
+/** The reference form's words for adding a reference or editing `editingId`. */
+function labelReferenceForm() {
+  const reference = latest?.references.find((r) => r.id === editingId) ?? null;
   $("reference-editing").hidden = !reference;
-  $("reference-editing-text").textContent = reference ? `「${reference.name}」を直している` : "";
-  $("reference-form-title").textContent = reference ? "お手本を直す" : "お手本を作る";
-  $("reference-submit").textContent = reference ? "上書きして選ぶ" : "保存して選ぶ";
+  $("reference-editing-text").textContent = reference ? t("reference.editing", { name: reference.name }) : "";
+  $("reference-form-title").textContent = t(reference ? "reference.formTitle.edit" : "reference.formTitle.new");
+  $("reference-submit").textContent = t(reference ? "reference.overwrite" : "reference.save");
 }
 /** Names the moment the video field wants, from the first camp's typed fight start. */
 function showAnchorLabel() {
@@ -213,16 +236,18 @@ function showAnchorLabel() {
   $("reference-video-anchor-label").textContent = anchorLabel(
     first ? parseClock(first.value) : null,
     camp,
-    camp ? CAMP_LABELS[camp] : "",
+    camp ? campLabel(camp) : "",
     typed,
   );
 }
 
 /** 「はじめに」 in place of the current trial on first use (DESIGN.md「節の並び」). */
-const FIRST_RUN = `<div class="first-run">
-  <p><strong>はじめに</strong>　練習ツールでゲームを始めると記録が始まる。お手本を作ると、お手本との差が出る。</p>
-  <a class="button primary" href="#reference-form-title">お手本を作る</a>
+function firstRunHtml(): string {
+  return `<div class="first-run">
+  <p><strong>${t("firstRun.title")}</strong>　${t("firstRun.text")}</p>
+  <a class="button primary" href="#reference-form-title">${t("firstRun.action")}</a>
 </div>`;
+}
 
 /** History entries the user expanded; the list is rebuilt on every snapshot. */
 const openTrials = new Set<number>();
@@ -230,30 +255,58 @@ const openTrials = new Set<number>();
 let finishedKey: string | null = null;
 
 /** Own times link to the recording once the trial is finished and has one. */
-function ownVideo(t: TrialView) {
-  return t.status === "in_progress" ? undefined : trialOwnVideo(t.id);
+function ownVideo(trial: TrialView) {
+  return trial.status === "in_progress" ? undefined : trialOwnVideo(trial.id);
+}
+
+/** The OS's language among the window's (`navigator.languages`, "ja-JP", ...). */
+const osLanguage = () => detectLanguage(navigator.languages ?? [navigator.language]);
+
+/**
+ * The footer's language picker: following the OS (named with the language
+ * it gives now), then each language in its own name.
+ */
+function renderLanguagePicker(chosen: string | null) {
+  const os = findLanguage(osLanguage());
+  setOptions(
+    $("language"),
+    [["", t("language.auto", { name: os?.name ?? "" })], ...LANGUAGES.map((l): [string, string] => [l.code, l.name])],
+    findLanguage(chosen) ? chosen! : "",
+  );
+}
+
+/**
+ * Shows `code` from now on: the static page, then everything drawn in code
+ * (src/review.ts listens for `language-changed`). Typed values stay.
+ */
+function applyLanguage(code: string) {
+  if (!setLanguage(code)) return;
+  translatePage();
+  renderCampButtons();
+  renderDraft();
+  labelRouteForm();
+  labelReferenceForm();
+  showAnchorLabel();
+  resetCapture();
+  window.dispatchEvent(new CustomEvent("language-changed", { detail: { code } }));
 }
 
 function render(s: Snapshot) {
   latest = s;
+  applyLanguage(resolveLanguage(s.language, navigator.languages ?? [navigator.language]));
+  renderLanguagePicker(s.language);
   const otherMode = s.other_mode !== null;
   const practice = s.connected && !otherMode;
   const trialsOff = !s.record_trials;
-  $("status").textContent = otherMode
-    ? "練習ツール以外"
-    : s.connected
-      ? trialsOff
-        ? "記録オフ"
-        : "接続中"
-      : "ゲーム待ち";
+  $("status").textContent = t(otherMode ? "status.otherMode" : s.connected ? (trialsOff ? "status.trialsOff" : "status.connected") : "status.waiting");
   $("status").classList.toggle("connected", practice && !trialsOff);
   $("status").classList.toggle("other-mode", otherMode);
   $("status").classList.toggle("trials-off", practice && trialsOff);
   const notice = $("mode-notice");
   notice.textContent = otherMode
-    ? `練習ツール以外のモード（${s.other_mode || "不明"}）なので記録していません。記録は練習ツールのときだけ行います。`
+    ? t("mode.other", { mode: s.other_mode || t("common.unknown") })
     : practice && trialsOff
-      ? "記録オフ：練習ツールに接続していますが、試行を保存せず、録画もしません。記録するときは上部の「記録」に印を付けてください（次のリセットから記録します）。"
+      ? t("mode.trialsOff")
       : "";
   notice.hidden = notice.textContent === "";
   notice.classList.toggle("trials-off", !otherMode && practice && trialsOff);
@@ -263,10 +316,10 @@ function render(s: Snapshot) {
   $<HTMLButtonElement>("split").disabled = s.current === null;
   $<HTMLButtonElement>("undo").disabled = s.current === null;
 
-  setOptions($("route"), s.routes.map((r) => [r.id, r.name]), s.route.id);
+  setOptions($("route"), s.routes.map((r) => [r.id, routeName(r)]), s.route.id);
   setOptions(
     $("reference"),
-    [["", "なし"], ...s.references.map((r): [string, string] => [r.id, r.champion ? `${r.name}（${r.champion}）` : r.name])],
+    [["", t("common.none")], ...s.references.map((r): [string, string] => [r.id, referenceLabel(r)])],
     s.reference_id ?? "",
   );
   renderReferences(s);
@@ -276,15 +329,9 @@ function render(s: Snapshot) {
 
   const current = s.current;
   $("trial-title").innerHTML = current
-    ? `現在の試行（${STATUS_LABELS[current.status]}、${keptKills(current)}/${s.route.camps.length}） <span class="current-delta">${deltaSummary(current.rows)}</span>`
-    : trialsOff
-      ? "現在の試行（記録オフ）"
-      : "現在の試行";
-  const paused = trialsOff
-    ? "記録オフ：試行は保存しない。録画もしない。"
-    : s.awaiting_reset
-      ? "記録オン：次のリセットから記録する。いまの試行は記録を始める前に始まったので、保存しない。"
-      : null;
+    ? `${escapeHtml(t("current.titleWith", { status: statusLabel(current.status), kills: keptKills(current), camps: s.route.camps.length }))} <span class="current-delta">${deltaSummary(current.rows)}</span>`
+    : escapeHtml(t(trialsOff ? "current.titleOff" : "current.title"));
+  const paused = trialsOff ? t("current.paused.off") : s.awaiting_reset ? t("current.paused.awaiting") : null;
   // The first time (no trial and no reference on this route) the place of the
   // current trial says what to do first; it goes as soon as a trial starts.
   const firstRun = !paused && current === null && s.history.length === 0 && s.references.length === 0;
@@ -294,7 +341,7 @@ function render(s: Snapshot) {
   $("current").innerHTML = paused
     ? `<p class="trials-paused">${paused}</p>`
     : firstRun
-      ? FIRST_RUN
+      ? firstRunHtml()
       : splitTable(current?.rows ?? routeRows(s.route.camps, selected), {
           loss: current?.loss,
           breakdown: current?.breakdown,
@@ -304,24 +351,34 @@ function render(s: Snapshot) {
 
   const historyHtml = s.history.length
     ? s.history
-        .map((t) => {
-          const finished = t.status !== "in_progress";
-          const lacks = finished && lacksRecording(t.id);
+        .map((trial) => {
+          const id = trial.id;
+          const finished = trial.status !== "in_progress";
+          const lacks = finished && lacksRecording(id);
           const review =
             finished && !lacks
-              ? `<button type="button" class="link" data-review="${t.id}" title="この試行を「録画で見直す」で開く">録画で見る</button>`
+              ? `<button type="button" class="link" data-review="${id}" title="${escapeAttr(t("trial.watch.title"))}">${t("trial.watch")}</button>`
               : "";
+          const head = trialHead(trial).map(escapeHtml);
+          const line = [
+            ...head,
+            trial.status === "completed" ? "" : t("trial.camps", { count: keptKills(trial) }),
+            t("trial.lastKill", { time: clock(lastKill(trial)) }),
+            deltaSummary(trial.rows),
+            earlyKillNote(trial),
+          ];
+          const menu = escapeAttr(t("trial.menu"));
           // The actions sit in the line above 800px; at 800 and below they
           // fold into a "…" menu (a popover) so the line does not wrap.
-          return `<details data-id="${t.id}"${openTrials.has(t.id) ? " open" : ""}${t.excluded ? ` class="excluded"` : ""}>
-            <summary>${[dateTime(t.started_at_ms), escapeHtml(t.champion ?? "チャンピオン不明"), STATUS_LABELS[t.status], t.status === "completed" ? "" : `${keptKills(t)} キャンプ`, `最終撃破 ${clock(lastKill(t))}`, deltaSummary(t.rows), earlyKillNote(t)].filter(Boolean).join(" ・ ")}${
-              lacks ? ` <span class="no-recording" title="この試行に結び付いた録画が、録画のフォルダに見つからない">録画なし</span>` : ""
-            }${excludedBadge(t)}<button type="button" class="link row-menu-toggle" data-row-menu="trial-menu-${t.id}" style="anchor-name: --trial-menu-${t.id}" aria-label="この試行の操作" aria-haspopup="menu" aria-expanded="false" title="この試行の操作">…</button><span class="row-menu" id="trial-menu-${t.id}" style="position-anchor: --trial-menu-${t.id}" popover><span class="row-menu-title">${[dateTime(t.started_at_ms), escapeHtml(t.champion ?? "チャンピオン不明"), STATUS_LABELS[t.status]].join(" ・ ")}</span>${review}<button type="button" class="link" data-edit-trial="reroute" data-trial="${t.id}" title="別のルートで走った試行を、そのルートの試行にする">ルートを変える</button><button type="button" class="link danger" data-edit-trial="delete" data-trial="${t.id}" title="この試行を表と集計から消す">消す</button></span></summary>
-            ${includeRow(t)}${splitTable(t.rows, { loss: t.loss, breakdown: t.breakdown, refVideo, ownVideo: ownVideo(t) })}
+          return `<details data-id="${id}"${openTrials.has(id) ? " open" : ""}${trial.excluded ? ` class="excluded"` : ""}>
+            <summary>${line.filter(Boolean).join(t("sep.item"))}${
+              lacks ? ` <span class="no-recording" title="${escapeAttr(t("trial.noRecording.title"))}">${t("trial.noRecording")}</span>` : ""
+            }${excludedBadge(trial)}<button type="button" class="link row-menu-toggle" data-row-menu="trial-menu-${id}" style="anchor-name: --trial-menu-${id}" aria-label="${menu}" aria-haspopup="menu" aria-expanded="false" title="${menu}">…</button><span class="row-menu" id="trial-menu-${id}" style="position-anchor: --trial-menu-${id}" popover><span class="row-menu-title">${head.join(t("sep.item"))}</span>${review}<button type="button" class="link" data-edit-trial="reroute" data-trial="${id}" title="${escapeAttr(t("trial.reroute.title"))}">${t("trial.reroute")}</button><button type="button" class="link danger" data-edit-trial="delete" data-trial="${id}" title="${escapeAttr(t("trial.delete.title"))}">${t("common.delete")}</button></span></summary>
+            ${includeRow(trial)}${splitTable(trial.rows, { loss: trial.loss, breakdown: trial.breakdown, refVideo, ownVideo: ownVideo(trial) })}
           </details>`;
         })
         .join("")
-    : `<p class="hint">まだ試行がない。練習ツールでフルクリアすると、ここにたまる。</p>`;
+    : `<p class="hint">${t("history.empty")}</p>`;
   // Snapshots come several times a second while connected: rewriting the
   // same list would close an open "…" menu and lose the focus.
   const historyEl = $("history");
@@ -335,37 +392,38 @@ function render(s: Snapshot) {
   renderRoutes(s);
 
   const finished = JSON.stringify(
-    [...(s.current ? [s.current] : []), ...s.history].filter((t) => t.status !== "in_progress").map((t) => t.id),
+    [...(s.current ? [s.current] : []), ...s.history].filter((trial) => trial.status !== "in_progress").map((trial) => trial.id),
   );
   if (finished !== finishedKey) {
     finishedKey = finished;
     void refreshRecorded();
   }
 
-  const completed = s.history.filter((t) => t.status === "completed" && t.ignored_kills === 0);
+  const completed = s.history.filter((trial) => trial.status === "completed" && trial.ignored_kills === 0);
   const fromTrial = $<HTMLSelectElement>("reference-trial");
   setOptions(
     fromTrial,
-    [
-      ["", "試行を選ぶ"],
-      ...completed.map((t): [string, string] => [String(t.id), trialLabel(t)]),
-    ],
-    completed.some((t) => String(t.id) === fromTrial.value) ? fromTrial.value : "",
+    [["", t("common.pickTrial")], ...completed.map((trial): [string, string] => [String(trial.id), trialLabel(trial)])],
+    completed.some((trial) => String(trial.id) === fromTrial.value) ? fromTrial.value : "",
   );
 
   // Reordering the selected route changes its camps but not its id.
   const routeKey = JSON.stringify([s.route.id, s.route.camps]);
   if (renderedRouteKey !== routeKey) {
     renderedRouteKey = routeKey;
-    $("reference-fields").innerHTML = s.route.camps
+    // The words come from translatePage, so a change of language relabels
+    // the fields without touching what is typed in them.
+    const fields = $("reference-fields");
+    fields.innerHTML = s.route.camps
       .map(
         (camp) => `<fieldset>
-          <legend>${CAMP_LABELS[camp]}</legend>
-          <label>撃破 <input name="time" placeholder="1:42.3" required /></label>
-          <label>殴り始め <input name="start" placeholder="任意" /></label>
+          <legend data-i18n="camp.${camp}"></legend>
+          <label><span data-i18n="reference.field.kill"></span> <input name="time" data-i18n-placeholder="reference.field.killPlaceholder" required /></label>
+          <label><span data-i18n="reference.field.start"></span> <input name="start" data-i18n-placeholder="common.optional" /></label>
         </fieldset>`,
       )
       .join("");
+    translatePage(fields);
     resetCapture();
     showAnchorLabel();
   }
@@ -376,7 +434,7 @@ function render(s: Snapshot) {
 function renderStats(s: Snapshot) {
   const filter = s.stats_filter;
   setOptions($("stats-champion"), championOptions(s.stats, filter.champion), championValue(filter.champion));
-  setOptions($("stats-period"), PERIODS, periodValue(filter.period));
+  setOptions($("stats-period"), periods(), periodValue(filter.period));
   $<HTMLInputElement>("stats-aborted").checked = filter.include_aborted;
   $("stats-body").innerHTML = statsBody(s.stats, filter);
   const names = s.stats.champions.map((n) => `<option value="${escapeHtml(n)}"></option>`).join("");
@@ -389,30 +447,22 @@ let trendTrialsOpen = false;
 function renderTrend(s: Snapshot) {
   const trend = s.trend;
   const filter = s.trend_filter;
-  setOptions($("trend-route"), s.routes.map((r) => [r.id, r.name]), trend.route_id);
+  setOptions($("trend-route"), s.routes.map((r) => [r.id, routeName(r)]), trend.route_id);
   setOptions($("trend-champion"), championOptions(trend, filter.champion), championValue(filter.champion));
   setOptions($("trend-n"), countOptions(filter.n), String(filter.n));
-  setOptions(
-    $("trend-reference"),
-    trend.references.map((r): [string, string] => [r.id, r.champion ? `${r.name}（${r.champion}）` : r.name]),
-    trend.reference_id ?? "",
-  );
+  setOptions($("trend-reference"), trend.references.map((r): [string, string] => [r.id, referenceLabel(r)]), trend.reference_id ?? "");
   $("trend-reference-field").hidden = trend.references.length === 0;
   const camps = s.routes.find((r) => r.id === trend.route_id)?.camps ?? [];
   const body = $("trend-body");
   // The chart is drawn at the section's width; a snapshot arrives 4 times a
   // second, so the HTML is replaced only when it changes.
   const width = Math.max(body.clientWidth, 280);
-  const inHistory = (id: number) => s.history.some((t) => t.id === id);
+  const inHistory = (id: number) => s.history.some((trial) => trial.id === id);
   const html =
     trend.trials.length === 0
-      ? `<p class="hint">${
-          filter.champion === "all"
-            ? "このルートで完走した試行がまだない。練習ツールでフルクリアすると出る。"
-            : "このルートとチャンピオンで完走した試行がまだない。チャンピオンを「すべて」にすると、ほかの試行も出る。"
-        }</p>`
+      ? `<p class="hint">${t(filter.champion === "all" ? "trend.empty" : "trend.emptyChampion")}</p>`
       : `${trendTiles(trend)}${trendNote(trend, filter.n)}<div class="trend-chart-box">${trendChart(trend, width)}</div>${
-          trend.counted ? `<p class="legend">横は回、縦はクリアタイム。点を押すと試行を開く。</p>` : ""
+          trend.counted ? `<p class="legend">${t("trend.chart.legend")}</p>` : ""
         }${segmentTable(trend, camps)}${trialTable(trend, camps, inHistory, trendTrialsOpen)}`;
   if (body.dataset.key !== html) {
     body.innerHTML = html;
@@ -458,26 +508,19 @@ function renderRecording(r: RecordStatus, trials: boolean) {
   toggle.checked = r.enabled;
   toggle.disabled = !r.supported || !trials;
   $("record-label").classList.toggle("disabled", !trials);
-  $("record-label").title = trials
-    ? "ゲームの画面を録画する（Windows のみ）"
-    : "記録オフのあいだは録画しない。「記録」に印を付けると使える";
+  $("record-label").title = t(trials ? "header.record.title" : "header.record.titleOff");
   const status = $("record-status");
-  const text = !r.supported
-    ? "録画は Windows のみ"
-    : r.recording
-      ? "録画中"
-      : r.enabled && trials && r.error
-        ? "録画できない"
-        : "";
+  const error = r.error ? messageText(r.error) : "";
+  const failed = r.supported && !r.recording && r.enabled && trials && !!r.error;
+  const text = !r.supported ? t("record.unsupported") : r.recording ? t("record.recording") : failed ? t("record.failed") : "";
   status.textContent = text;
-  status.title = r.error ?? "";
+  status.title = error;
   status.hidden = text === "";
   status.classList.toggle("recording", r.recording !== null);
-  const failed = text === "録画できない";
   status.classList.toggle("failed", failed);
   // The reason is written out next to the pill, not only in the tooltip.
   const reason = $("record-reason");
-  reason.textContent = failed ? (r.error ?? "") : "";
+  reason.textContent = failed ? error : "";
   reason.hidden = !failed;
 }
 
@@ -613,9 +656,12 @@ let routeDraft: Camp[] = [];
 let reorderingId: string | null = null;
 
 function renderDraft() {
-  $("route-draft").textContent = routeDraft.length
-    ? routeDraft.map((c) => CAMP_LABELS[c]).join(" → ")
-    : "（キャンプを順に押す）";
+  $("route-draft").textContent = routeDraft.length ? routeDraft.map(campLabel).join(t("sep.arrow")) : t("route.draftEmpty");
+}
+
+/** The camp buttons of the route form, in the language shown. */
+function renderCampButtons() {
+  $("camp-buttons").innerHTML = CAMPS.map((camp) => `<button type="button" data-camp="${camp}">${escapeHtml(campLabel(camp))}</button>`).join("");
 }
 
 /** Points the route form at reordering `route`, or back at making a new one. */
@@ -624,13 +670,19 @@ function setReordering(route: Route | null) {
   clearFieldErrors($("route-form"));
   routeDraft = [];
   renderDraft();
+  labelRouteForm();
+}
+
+/** The route form's words for making a route or reordering `reorderingId`. */
+function labelRouteForm() {
+  const route = latest?.routes.find((r) => r.id === reorderingId) ?? null;
   $("route-editing").hidden = !route;
   $("route-editing-text").textContent = route
-    ? `「${route.name}」の順番を直している（いま: ${route.camps.map((c) => CAMP_LABELS[c]).join(" → ")}）。キャンプを新しい順に押す。`
+    ? t("route.reordering", { name: routeName(route), camps: route.camps.map(campLabel).join(t("sep.arrow")) })
     : "";
   $("route-name-field").hidden = route !== null;
-  $("route-form-title").textContent = route ? "ルートの順番を直す" : "ルートを作る";
-  $("route-submit").textContent = route ? "順番を保存" : "保存して選ぶ";
+  $("route-form-title").textContent = t(route ? "route.formTitle.reorder" : "route.formTitle.new");
+  $("route-submit").textContent = t(route ? "route.saveOrder" : "common.saveSelect");
 }
 
 function renderReferences(s: Snapshot) {
@@ -651,7 +703,7 @@ function openReferenceDelete(id: string) {
   const reference = latest?.references.find((r) => r.id === id);
   if (!reference) return;
   deletingReference = id;
-  $("reference-dialog-what").textContent = reference.champion ? `${reference.name}（${reference.champion}）` : reference.name;
+  $("reference-dialog-what").textContent = referenceLabel(reference);
   $("reference-dialog-note").textContent = deleteNote(latest?.reference_id === id);
   $<HTMLDialogElement>("reference-dialog").showModal();
   // Deleting starts on キャンセル (DESIGN.md「ダイアログ」).
@@ -708,9 +760,17 @@ window.addEventListener("DOMContentLoaded", async () => {
   const guide = $<HTMLDialogElement>("guide");
   $("guide-open").addEventListener("click", () => guide.showModal());
   $("guide-close").addEventListener("click", () => guide.close());
-  $("camp-buttons").innerHTML = (Object.keys(CAMP_LABELS) as Camp[])
-    .map((camp) => `<button type="button" data-camp="${camp}">${CAMP_LABELS[camp]}</button>`)
-    .join("");
+  // The OS's language until the settings say otherwise (the first snapshot).
+  setLanguage(osLanguage());
+  translatePage();
+  renderCampButtons();
+  renderDraft();
+  labelRouteForm();
+  labelReferenceForm();
+  renderLanguagePicker(null);
+  $("language").addEventListener("change", (e) =>
+    call("set_language", { language: (e.target as HTMLSelectElement).value || null }),
+  );
   $("camp-buttons").addEventListener("click", (e) => {
     const camp = (e.target as HTMLElement).dataset.camp as Camp | undefined;
     if (camp) {
@@ -752,7 +812,8 @@ window.addEventListener("DOMContentLoaded", async () => {
   $("reference-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const form = {
-      name: $<HTMLInputElement>("reference-name").value,
+      // A reference without a name is named in the language shown.
+      name: $<HTMLInputElement>("reference-name").value.trim() || t("reference.defaultName"),
       champion: $<HTMLInputElement>("reference-champion").value,
       times: referenceInputs("time").map((i) => i.value),
       starts: referenceInputs("start").map((i) => i.value),
@@ -783,7 +844,12 @@ window.addEventListener("DOMContentLoaded", async () => {
     if (!id) return;
     const name = $<HTMLInputElement>("reference-trial-name");
     await saveThenReset(
-      () => call("reference_from_trial", { trialId: Number(id), name: name.value }, "reference-trial-form-error"),
+      () =>
+        call(
+          "reference_from_trial",
+          { trialId: Number(id), name: name.value.trim() || t("reference.defaultName") },
+          "reference-trial-form-error",
+        ),
       () => (name.value = ""),
     );
   });
@@ -898,12 +964,16 @@ window.addEventListener("DOMContentLoaded", async () => {
     if (at) review(at);
   });
   installTrialEdit({
-    trial: (id) => latest?.history.find((t) => t.id === id),
+    trial: (id) => latest?.history.find((trial) => trial.id === id),
     routes: () => latest?.routes ?? [],
     describe: (id) => {
-      const t = latest?.history.find((h) => h.id === id);
-      return t
-        ? [dateTime(t.started_at_ms), t.champion ?? "チャンピオン不明", STATUS_LABELS[t.status], `${keptKills(t)} キャンプ`, `最終撃破 ${clock(lastKill(t))}`].join(" ・ ")
+      const trial = latest?.history.find((h) => h.id === id);
+      return trial
+        ? [
+            ...trialHead(trial),
+            t("trial.camps", { count: keptKills(trial) }),
+            t("trial.lastKill", { time: clock(lastKill(trial)) }),
+          ].join(t("sep.item"))
         : "";
     },
     call,

@@ -18,6 +18,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::{Deserialize, Serialize};
 
+use crate::msg::Msg;
+
 #[cfg(windows)]
 mod win;
 #[cfg(windows)]
@@ -154,7 +156,7 @@ pub struct RecordStatus {
     /// Id of the recording being made.
     pub recording: Option<String>,
     /// Why the last recording failed or did not start.
-    pub error: Option<String>,
+    pub error: Option<Msg>,
 }
 
 /// One poll: the tick it was read at and what it read.
@@ -370,7 +372,7 @@ impl Active {
     }
 
     /// Finishes the video and the files next to it.
-    fn finish(mut self) -> Result<(), String> {
+    fn finish(mut self) -> Result<(), Msg> {
         let first = self.capture.first_frame();
         let last = self.capture.stop();
         self.flush(ticks_now());
@@ -391,7 +393,7 @@ pub struct Recorder {
     active: Option<Active>,
     /// When to look for the game window next.
     next_search: i64,
-    error: Option<String>,
+    error: Option<Msg>,
     /// `RecordSettings::max_total_gb` as last given, for cleaning up on stop.
     max_total_gb: f64,
     /// Moves on whenever a recording starts or finishes (or old ones are
@@ -464,7 +466,7 @@ impl Recorder {
 
     fn try_start(&mut self, settings: &RecordSettings, now_ms: u64) {
         let Some(root) = self.root.clone() else {
-            self.error = Some("ビデオフォルダが分からないので録画できません".into());
+            self.error = Some("error.recordNoVideoFolder".into());
             return;
         };
         // Not found yet (loading screen, minimized): look again later.
@@ -472,18 +474,22 @@ impl Recorder {
             return;
         };
         if let Err(err) = fs::create_dir_all(&root) {
-            self.error = Some(format!("{} を作れません: {err}", root.display()));
+            self.error = Some(
+                Msg::new("error.recordFolder")
+                    .with("path", root.display().to_string())
+                    .with("detail", err.to_string()),
+            );
             return;
         }
         if platform::free_bytes(&root).is_some_and(|b| b < MIN_FREE_BYTES) {
-            self.error = Some("空き容量が 1GB 未満なので録画しません".into());
+            self.error = Some("error.recordLowSpace".into());
             return;
         }
         let id = recording_id(now_ms);
         clean_up(&root, settings.max_total_gb, &id);
         let dir = root.join(&id);
         let started = fs::create_dir_all(&dir)
-            .map_err(|e| e.to_string())
+            .map_err(Msg::internal)
             .and_then(|()| {
                 platform::Capture::start(
                     window,
@@ -515,7 +521,7 @@ impl Recorder {
             Err(err) => {
                 // Only the empty folder just made for it is removed.
                 let _ = fs::remove_dir_all(&dir);
-                self.error = Some(format!("録画を始められません: {err}"));
+                self.error = Some(Msg::new("error.recordStart").with("reason", err));
             }
         }
     }
@@ -526,7 +532,7 @@ impl Recorder {
             return;
         };
         if let Err(err) = active.finish() {
-            self.error = Some(format!("録画の終わりでエラーが起きました: {err}"));
+            self.error = Some(Msg::new("error.recordFinish").with("reason", err));
         }
         self.next_search = i64::MIN;
         if let Some(root) = &self.root {

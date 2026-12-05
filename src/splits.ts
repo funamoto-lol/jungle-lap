@@ -1,4 +1,5 @@
 // The split table, shared by the trial history and the recording review.
+import { format, hasKey, language, t, translate, type Key } from "./i18n/index.ts";
 import { lossSecond, rowSeconds } from "./refvideo.ts";
 
 // Mirrors the Rust `SplitRow` in src-tauri/src/compare.rs.
@@ -77,28 +78,23 @@ export type Breakdown = { total: number; travel: number; fight: number; unsplit:
 /** Deltas this small are noise. Mirrors `NOISE` in src-tauri/src/compare.rs. */
 export const NOISE = 0.5;
 
-/** What to look at when time went to each part. */
-const CHECKS = {
-  travel: "前のキャンプを離れるのが遅い／道すじ／着いてから殴り始めるまでの間／次のキャンプの湧き待ち",
-  fight: "スキル順・使い忘れ／AA キャンセル・リセット／スマイトのタイミング／立ち位置・まとめ方／レベルやアイテムの違い",
-};
-const LEGEND =
-  "赤はお手本より遅い、緑は速い差で、0.5 秒以下は誤差として灰色。殴り始めは、印（A）がなければ被弾開始で代用するので約 0.7 秒遅れる。";
+/** Every camp, in the order the route form lists them. */
+export const CAMPS: readonly Camp[] = ["blue", "gromp", "wolves", "raptors", "red", "krugs", "scuttle"];
 
-export const CAMP_LABELS: Record<Camp, string> = {
-  blue: "青バフ",
-  gromp: "グロンプ",
-  wolves: "ウルフ",
-  raptors: "ラプター",
-  red: "赤バフ",
-  krugs: "クルーグ",
-  scuttle: "スカトル",
-};
-export const STATUS_LABELS: Record<Status, string> = {
-  in_progress: "計測中",
-  completed: "完走",
-  aborted: "中断",
-};
+/** A camp's name in the language shown. */
+export function campLabel(camp: Camp): string {
+  return t(`camp.${camp}`);
+}
+
+export function statusLabel(status: Status): string {
+  return t(`trialStatus.${status}`);
+}
+
+/** A route's name: a built-in one's in the language shown, else as its user wrote it. */
+export function routeName(route: { id: string; name: string }): string {
+  const key = `routeName.${route.id}`;
+  return hasKey(key) ? translate(key) : route.name;
+}
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -110,9 +106,8 @@ export function hourMinute(ms: number): string {
 
 /** Local "11/29 11:24", or "日時不明" for a trial saved before its start was kept. */
 export function dateTime(ms: number | null | undefined): string {
-  if (ms == null) return "日時不明";
-  const d = new Date(ms);
-  return `${d.getMonth() + 1}/${d.getDate()} ${hourMinute(ms)}`;
+  if (ms == null) return t("date.unknown");
+  return format("dateTime")(new Date(ms), language().locale);
 }
 
 export function clock(seconds: number | null): string {
@@ -127,6 +122,7 @@ export function clock(seconds: number | null): string {
 /** One finished trial in the review picker. Mirrors `TrialSummary` in src-tauri/src/review.rs. */
 export type TrialSummary = {
   id: number;
+  route_id: string;
   route_name: string;
   status: Status;
   kills: number;
@@ -136,19 +132,19 @@ export type TrialSummary = {
 };
 
 /** The picker's line for a trial, with the last kill written as in the trial history. */
-export function trialSummaryLabel(t: TrialSummary): string {
+export function trialSummaryLabel(s: TrialSummary): string {
   return [
-    dateTime(t.started_at_ms),
-    t.route_name,
-    STATUS_LABELS[t.status],
-    `${t.kills}/${t.camps}`,
-    `最終撃破 ${clock(t.last_kill)}`,
-  ].join(" ・ ");
+    dateTime(s.started_at_ms),
+    routeName({ id: s.route_id, name: s.route_name }),
+    statusLabel(s.status),
+    `${s.kills}/${s.camps}`,
+    t("trial.lastKill", { time: clock(s.last_kill) }),
+  ].join(t("sep.item"));
 }
 
 /** Seconds in a sentence: "12.3 秒" (DESIGN.md「時刻と数字の書き方」). */
 export function duration(seconds: number | null): string {
-  return seconds === null ? "" : `${seconds.toFixed(1)} 秒`;
+  return seconds === null ? "" : t("unit.seconds", { seconds: seconds.toFixed(1) });
 }
 
 /** Seconds in a table cell: the unit is in the column head. */
@@ -194,31 +190,22 @@ export function escapeHtml(text: string): string {
 
 /** Why a cell that could hold a value is empty. */
 type Gap = "own_start" | "ref_start" | "leave" | "previous_leave" | "first";
-const GAP_TITLES: Record<Gap, string> = {
-  own_start: "自分の殴り始めがない（被弾を検知できなかった）。録画で A を打つと出る",
-  ref_start: "お手本にこのキャンプの殴り始めがない。お手本の一覧の「直す」で入れると出る",
-  leave: "離脱開始の印がない。録画で D を打つと出る",
-  previous_leave: "前のキャンプに離脱開始の印がない。録画で D を打つと出る",
-  first: "1 つ目のキャンプには前のキャンプがない",
-};
 
 /** `value`, or a dash saying why it is missing; empty when nothing explains it (not reached yet). */
 function cell(value: string | null, reasons: (Gap | false)[]): string {
   if (value !== null) return value;
   const why = reasons.filter((r): r is Gap => r !== false);
-  return why.length ? `<span class="gap" title="${why.map((r) => GAP_TITLES[r]).join("。")}">—</span>` : "";
+  return why.length ? `<span class="gap" title="${escapeAttr(why.map((r) => t(`gap.${r}`)).join(t("sep.sentence")))}">—</span>` : "";
 }
 
-const SOURCE_TAGS: Record<StartSource, [string, string]> = {
-  mark: ["印", "録画で打った殴り始めの印（A）"],
-  hit: ["被弾", "体力が下がり始めた時刻。最初の攻撃より約 0.7 秒遅い"],
-  manual: ["手入力", "お手本の入力で入れた時刻"],
-};
+/** `text` for an attribute in double quotes, without the DOM (the tests run without one). */
+export function escapeAttr(text: string): string {
+  return text.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
 
 function sourceTag(source: StartSource | null): string {
   if (source === null) return "";
-  const [label, title] = SOURCE_TAGS[source];
-  return ` <span class="source" title="${title}">${label}</span>`;
+  return ` <span class="source" title="${escapeAttr(t(`source.${source}.title`))}">${t(`source.${source}`)}</span>`;
 }
 
 /** One side's start is the first hit and the other's is not: travel and fight are off by about 0.7 s. */
@@ -226,7 +213,7 @@ function sourcesDiffer(row: SplitRow): boolean {
   return row.start_source !== null && row.ref_start_source !== null && (row.start_source === "hit") !== (row.ref_start_source === "hit");
 }
 
-const DIFFERENT_SOURCES = `<span class="source" title="自分とお手本で殴り始めの由来が違う（被弾は約 0.7 秒遅い）。この差はその分ずれる">?</span>`;
+const differentSources = () => `<span class="source" title="${escapeAttr(t("source.differ.title"))}">?</span>`;
 
 export type SplitTableOptions<R> = {
   /** HTML after the own fight start, e.g. the detected hit when a mark replaced it. */
@@ -252,7 +239,6 @@ export type SplitTableOptions<R> = {
 export type OwnMoment = "kill" | "start" | "leave";
 /** How far before each moment the own recording plays, as `LEAD_BEFORE_*` in src-tauri/src/review.rs. */
 export const OWN_LEAD: Record<OwnMoment, number> = { kill: 5, start: 1, leave: 2 };
-const OWN_MOMENT_LABELS: Record<OwnMoment, string> = { kill: "撃破", start: "殴り始め", leave: "離脱開始" };
 
 /** The video seconds of a review row that its own time `moment` plays from (src/review.ts). */
 export type OwnSeeks = { kill_seek: number | null; fight_seek: number | null; leave_seek: number | null };
@@ -263,30 +249,31 @@ export function ownSeek(row: OwnSeeks, moment: OwnMoment): number | null {
 /** An own time that plays the own recording a little before it; plain text without `attrs`. */
 export function ownVideoLink(text: string, attrs: string | null, moment: OwnMoment): string {
   if (attrs === null) return text;
-  const title = `自分の録画を${OWN_MOMENT_LABELS[moment]}の ${OWN_LEAD[moment]} 秒前から見る`;
-  return `<button type="button" class="link own-time" ${attrs} title="${title}">${text}</button>`;
+  const title = t("ownVideo.title", { moment: t(`moment.${moment}`), lead: OWN_LEAD[moment] });
+  return `<button type="button" class="link own-time" ${attrs} title="${escapeAttr(title)}">${text}</button>`;
 }
 
 /** A reference time that plays its video from `seconds` (src/refplayer.ts handles the click). */
-function refVideoLink(text: string, seconds: number | null, what: string): string {
+function refVideoLink(text: string, seconds: number | null, title: string): string {
   if (seconds === null) return text;
-  return `<button type="button" class="link ref-time" data-ref-video="${seconds}" title="お手本の動画を${what}から見る">${text}</button>`;
+  return `<button type="button" class="link ref-time" data-ref-video="${seconds}" title="${escapeAttr(title)}">${text}</button>`;
 }
-
-const PART_LABELS: Record<LossPart, string> = { travel: "移動", fight: "戦闘", segment: "区間" };
 
 /** The latest cumulative delta and what it is up to: the route's end ("総合差") or a camp. */
 function latestDelta(rows: SplitRow[]): { label: string; seconds: number } | null {
   let i = rows.length - 1;
   while (i >= 0 && rows[i].total_delta === null) i--;
   if (i < 0) return null;
-  return { label: i === rows.length - 1 ? "総合差" : `${CAMP_LABELS[rows[i].camp]}まで`, seconds: rows[i].total_delta! };
+  return {
+    label: i === rows.length - 1 ? t("delta.total") : t("delta.upTo", { camp: campLabel(rows[i].camp) }),
+    seconds: rows[i].total_delta!,
+  };
 }
 
 /** The latest cumulative delta; at the route's last camp it is the overall time difference. */
 export function deltaSummary(rows: SplitRow[]): string {
   const latest = latestDelta(rows);
-  return latest ? `${latest.label} ${delta(latest.seconds)}` : "";
+  return latest ? t("delta.summary", { label: latest.label, delta: delta(latest.seconds) }) : "";
 }
 
 /**
@@ -297,71 +284,62 @@ export function deltaSummary(rows: SplitRow[]): string {
 export function breakdownLine(rows: SplitRow[], b: Breakdown | null | undefined): string {
   const latest = latestDelta(rows);
   if (!b || !latest) return "";
-  const head = `${latest.label}の内訳:`;
+  const head = t("breakdown.head", { label: latest.label });
   if (!rows.some((r) => r.travel_delta !== null)) {
-    return `<p class="breakdown">${head} 殴り始めがないので、移動と戦闘には分けられない</p>`;
+    return `<p class="breakdown">${t("breakdown.noStarts", { head })}</p>`;
   }
-  const parts = [`移動 ${delta(b.travel)}`, `戦闘 ${delta(b.fight)}`];
-  if (Math.abs(b.unsplit) >= 0.05) parts.push(`分けられない区間 ${delta(b.unsplit)}`);
-  return `<p class="breakdown">${head} ${parts.join(" / ")}</p>`;
+  const parts = [t("breakdown.travel", { delta: delta(b.travel) }), t("breakdown.fight", { delta: delta(b.fight) })];
+  if (Math.abs(b.unsplit) >= 0.05) parts.push(t("breakdown.unsplit", { delta: delta(b.unsplit) }));
+  return `<p class="breakdown">${t("breakdown.line", { head, parts: parts.join(t("sep.slash")) })}</p>`;
 }
 
 /** Why the worst segment cannot be split, and what would split it. */
 function unsplitReason(row: SplitRow): string {
   const why = [];
-  if (row.hit === null) why.push("自分の殴り始めがない。録画で印 A を打つと分けられる");
-  if (row.ref_hit === null) why.push("お手本にこのキャンプの殴り始めがない。お手本の一覧の「直す」で殴り始めを入れると分けられる");
-  return `移動/戦闘は分けられない（${why.join("。")}）`;
+  if (row.hit === null) why.push(t("unsplit.own"));
+  if (row.ref_hit === null) why.push(t("unsplit.ref"));
+  return t("unsplit.reason", { why: why.join(t("sep.sentence")) });
 }
 
 /** The one thing to check first in the worst segment, from what the table knows about it. */
 export function nextCheck(rows: SplitRow[], loss: Loss): string {
   const row = rows[loss.index];
-  const here = CAMP_LABELS[row.camp];
+  const here = campLabel(row.camp);
   if (loss.part === "segment") return "";
-  if (row.start_source === "hit" && sourcesDiffer(row)) {
-    // No space between a camp name and its particle (Japanese next to Japanese).
-    return `${here}の殴り始めは被弾で推定（約 0.7 秒遅い）なので、録画で A を打って確かめる`;
-  }
-  if (loss.part === "fight") return `殴り始めの 1 秒前から見て、スキル順・使い忘れと AA キャンセルを確かめる`;
+  // No space between a camp name and its particle (Japanese next to Japanese): the dictionary decides.
+  if (row.start_source === "hit" && sourcesDiffer(row)) return t("next.estimatedStart", { camp: here });
+  if (loss.part === "fight") return t("next.fight");
   const previous = loss.index > 0 ? rows[loss.index - 1] : null;
-  if (!previous) return `開始から${here}を殴り始めるまでの道すじと湧き待ちを見る`;
-  const from = CAMP_LABELS[previous.camp];
-  if (previous.overlap === null) return `${from}の離脱開始（D）を打つと、離れるのが遅いのか道すじなのかが分かる`;
-  if (previous.overlap <= NOISE) {
-    return `${from}を倒しきる前に${here}へ歩き出す（重なり ${duration(previous.overlap)}）`;
-  }
-  return `${from}は早めに離れている（重なり ${duration(previous.overlap)}）。道すじと、着いてから殴り始めるまでの間を見る`;
+  if (!previous) return t("next.firstTravel", { camp: here });
+  const from = campLabel(previous.camp);
+  if (previous.overlap === null) return t("next.markLeave", { from });
+  if (previous.overlap <= NOISE) return t("next.leaveEarlier", { from, camp: here, overlap: duration(previous.overlap) });
+  return t("next.leftEarly", { from, overlap: duration(previous.overlap) });
 }
 
 /** One line naming the segment that lost the most to the reference, and what to check there. */
 function lossLine<R extends SplitRow>(rows: R[], options: SplitTableOptions<R>): string {
   const loss = options.loss;
   if (!loss) {
-    return rows.some((r) => r.segment_delta !== null)
-      ? `<p class="loss">お手本より 0.5 秒を超えて損した区間はない</p>`
-      : "";
+    return rows.some((r) => r.segment_delta !== null) ? `<p class="loss">${t("loss.none")}</p>` : "";
   }
   const row = rows[loss.index];
-  const where = `<strong>${CAMP_LABELS[row.camp]}</strong>`;
+  const where = `<strong>${campLabel(row.camp)}</strong>`;
   const refAt = options.refVideo ? lossSecond(loss, row, options.refVideo.offset) : null;
-  const refAction =
-    refAt === null
-      ? ""
-      : ` <button type="button" class="link" data-ref-video="${refAt}">お手本の動画で見る</button>`;
+  const refAction = refAt === null ? "" : ` <button type="button" class="link" data-ref-video="${refAt}">${t("loss.watchRef")}</button>`;
   const action = (options.lossAction?.(loss, row) ?? "") + refAction;
   if (loss.part === "segment") {
     // A delta has no unit (DESIGN.md「時刻と数字の書き方」), as in （区間 +1.2）.
-    return `<p class="loss">一番損した区間: ${where} 区間で ${delta(loss.seconds)}（${unsplitReason(row)}）${action}</p>`;
+    return `<p class="loss">${t("loss.segment", { camp: where, delta: delta(loss.seconds), why: unsplitReason(row) })}${action}</p>`;
   }
   const other = loss.part === "travel" ? row.fight_delta : row.travel_delta;
   const what =
     other !== null && Math.abs(other - loss.seconds) < 0.05
-      ? `移動と戦闘で 各 ${delta(loss.seconds)}`
-      : `${PART_LABELS[loss.part]}で ${delta(loss.seconds)}`;
-  return `<p class="loss">一番損した区間: ${where} ${what}（区間 ${delta(loss.segment_delta)}）${action}</p>
-    <p class="loss-check">次: ${nextCheck(rows, loss)}</p>
-    <details class="loss-check"><summary>ほかの候補</summary>${CHECKS[loss.part]}</details>`;
+      ? t("loss.both", { delta: delta(loss.seconds) })
+      : t("loss.part", { part: t(`part.${loss.part}`), delta: delta(loss.seconds) });
+  return `<p class="loss">${t("loss.line", { camp: where, what, segment: delta(loss.segment_delta) })}${action}</p>
+    <p class="loss-check">${t("loss.next", { check: nextCheck(rows, loss) })}</p>
+    <details class="loss-check"><summary>${t("loss.others")}</summary>${t(`loss.checks.${loss.part}`)}</details>`;
 }
 
 /** The own fight start, tagged with where it came from: the A mark or the first hit taken. */
@@ -401,15 +379,17 @@ export function splitTable<R extends SplitRow>(rows: R[], options: SplitTableOpt
       // A delta that needs both fight starts: blank until reached, or when the reference has none at all.
       const startDelta = (value: number | null, mark = "") =>
         reached && ref && refStarts ? cell(value === null ? null : `${delta(value)}${mark}`, [ownGap, refGap]) : "";
-      const differ = sourcesDiffer(r) ? DIFFERENT_SOURCES : "";
+      const differ = sourcesDiffer(r) ? differentSources() : "";
       const ownPart = (value: number | null) => (reached ? cell(value === null ? null : cellSeconds(value), [ownGap]) : "");
       const refPart = (value: number | null) =>
         ref && refStarts ? cell(value === null ? null : cellSeconds(value), [refGap]) : "";
       const previous = i > 0 ? rows[i - 1] : null;
       const at = options.refVideo ? rowSeconds(r, options.refVideo.offset) : { kill: null, start: null };
-      const refKill = ref ? refVideoLink(clock(r.ref_kill), at.kill, "撃破の 5 秒前") : "";
+      const refKill = ref ? refVideoLink(clock(r.ref_kill), at.kill, t("refVideo.fromKill.title")) : "";
       const refStart =
-        r.ref_hit === null ? null : `${refVideoLink(clock(r.ref_hit), at.start, "殴り始めの 1 秒前")}${sourceTag(r.ref_start_source)}`;
+        r.ref_hit === null
+          ? null
+          : `${refVideoLink(clock(r.ref_hit), at.start, t("refVideo.fromStart.title"))}${sourceTag(r.ref_start_source)}`;
       const own = (text: string, moment: OwnMoment) => ownVideoLink(text, options.ownVideo?.(r, i, moment) ?? null, moment);
       const actual = !reached
         ? ""
@@ -417,7 +397,7 @@ export function splitTable<R extends SplitRow>(rows: R[], options: SplitTableOpt
           ? cell(r.actual_travel === null ? null : cellSeconds(r.actual_travel), [previous.leave === null && "previous_leave", ownGap])
           : cell(null, ["first"]);
       return `<tr${options.rowAttrs ? ` ${options.rowAttrs(r)}` : ""}${i === options.loss?.index ? " data-worst" : ""}>
-        <td class="camp">${CAMP_LABELS[r.camp]}</td>
+        <td class="camp">${campLabel(r.camp)}</td>
         <td class="group-start">${reached ? own(clock(r.kill), "kill") : ""}</td>
         <td class="sub">${refKill}</td>
         <td class="primary">${delta(r.total_delta)}</td>
@@ -439,38 +419,36 @@ export function splitTable<R extends SplitRow>(rows: R[], options: SplitTableOpt
       </tr>`;
     })
     .join("");
-  const noRefStarts =
-    hasRef && !refStarts
-      ? `<p class="hint">お手本に殴り始めがないので、殴り始めの累計差と移動差・戦闘差は出ない。お手本の一覧の「直す」で殴り始めを入れると出る。</p>`
-      : "";
+  const noRefStarts = hasRef && !refStarts ? `<p class="hint">${t("splits.noRefStarts")}</p>` : "";
+  const title = (key: Key) => ` title="${escapeAttr(t(key))}"`;
   return `${breakdownLine(rows, options.breakdown)}${lossLine(rows, options)}${noRefStarts}<div class="table-scroll"><table>
     <thead><tr>
-      <th rowspan="2" class="camp">キャンプ</th>
-      <th colspan="3" class="group group-start">撃破</th>
-      <th colspan="3" class="group group-start">殴り始め</th>
-      <th class="group group-start">離脱開始</th>
-      <th colspan="3" class="group group-start" title="撃破と殴り始めから出した、区間ごとの差">解釈 <button type="button" class="link" data-toggle-detail title="差のもとになった秒数（区間・移動・戦闘・重なりなど）"><span class="when-folded">内訳を出す</span><span class="when-open">内訳を隠す</span></button></th>
-      <th colspan="8" class="detail group group-start" title="差のもとになった秒数">内訳（秒）</th>
+      <th rowspan="2" class="camp">${t("col.camp")}</th>
+      <th colspan="3" class="group group-start">${t("col.kill")}</th>
+      <th colspan="3" class="group group-start">${t("col.start")}</th>
+      <th class="group group-start">${t("col.leave")}</th>
+      <th colspan="3" class="group group-start"${title("col.interpret.title")}>${t("col.interpret")} <button type="button" class="link" data-toggle-detail${title("detail.toggle.title")}><span class="when-folded">${t("detail.show")}</span><span class="when-open">${t("detail.hide")}</span></button></th>
+      <th colspan="8" class="detail group group-start"${title("col.detail.title")}>${t("col.detail")}</th>
     </tr><tr>
-      <th class="group-start">自分</th>
-      <th>お手本</th>
-      <th class="primary" title="このキャンプを倒した時点で、お手本より何秒遅れているか（＋が遅れ）">累計差</th>
-      <th class="group-start" title="印（A）を打ったキャンプは印、ほかは被弾開始（体力が下がり始めた時刻）">自分</th>
-      <th title="お手本がこのキャンプを殴り始めた時刻（試行の開始から）。印・被弾・手入力は由来">お手本</th>
-      <th title="殴り始めた（印がなければ被弾し始めた）時点で、お手本の殴り始めより何秒遅れているか（＋が遅れ）">累計差</th>
-      <th class="group-start" title="印（D）で打った、このキャンプを離れて次へ向かい始めた時刻。お手本にはない">自分</th>
-      <th class="group-start" title="この区間で累計差がいくら増えたか（＋なら遅れが広がった）。移動差 + 戦闘差 = 区間の増減">区間の増減</th>
-      <th title="移動がお手本より何秒長いか。? は自分とお手本で殴り始めの由来が違う">移動差</th>
-      <th title="戦闘がお手本より何秒長いか。? は自分とお手本で殴り始めの由来が違う">戦闘差</th>
-      <th class="detail group-start">区間</th>
-      <th class="detail" title="前の撃破（1 つ目はキャンプの出現）から、このキャンプを殴り始めるまで">移動</th>
-      <th class="detail" title="殴り始めてから撃破まで。移動 + 戦闘 = 区間">戦闘</th>
-      <th class="detail">お手本区間</th>
-      <th class="detail">お手本移動</th>
-      <th class="detail">お手本戦闘</th>
-      <th class="detail" title="このキャンプが倒れる前に次へ向かい始めた時間（撃破 − 離脱開始の印 D）。区間には足し込まない。0 に近いなら離れるのが遅い">重なり</th>
-      <th class="detail" title="前のキャンプを離れ始めて（印 D）から、このキャンプを殴り始めるまで。ふつうは前の重なり + 移動">実際の移動</th>
+      <th class="group-start">${t("col.own")}</th>
+      <th>${t("col.ref")}</th>
+      <th class="primary"${title("col.killDelta.title")}>${t("col.totalDelta")}</th>
+      <th class="group-start"${title("col.ownStart.title")}>${t("col.own")}</th>
+      <th${title("col.refStart.title")}>${t("col.ref")}</th>
+      <th${title("col.startDelta.title")}>${t("col.totalDelta")}</th>
+      <th class="group-start"${title("col.ownLeave.title")}>${t("col.own")}</th>
+      <th class="group-start"${title("col.segmentDelta.title")}>${t("col.segmentDelta")}</th>
+      <th${title("col.travelDelta.title")}>${t("col.travelDelta")}</th>
+      <th${title("col.fightDelta.title")}>${t("col.fightDelta")}</th>
+      <th class="detail group-start">${t("col.segment")}</th>
+      <th class="detail"${title("col.travel.title")}>${t("col.travel")}</th>
+      <th class="detail"${title("col.fight.title")}>${t("col.fight")}</th>
+      <th class="detail">${t("col.refSegment")}</th>
+      <th class="detail">${t("col.refTravel")}</th>
+      <th class="detail">${t("col.refFight")}</th>
+      <th class="detail"${title("col.overlap.title")}>${t("col.overlap")}</th>
+      <th class="detail"${title("col.actualTravel.title")}>${t("col.actualTravel")}</th>
     </tr></thead>
     <tbody>${body}</tbody>
-  </table></div>${hasRef ? `<p class="legend">※ ${LEGEND}</p>` : ""}`;
+  </table></div>${hasRef ? `<p class="legend">${t("splits.legend")}</p>` : ""}`;
 }

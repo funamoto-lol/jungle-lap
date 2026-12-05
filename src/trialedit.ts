@@ -1,4 +1,5 @@
-import { type Camp, CAMP_LABELS, escapeHtml } from "./splits.ts";
+import { t } from "./i18n/index.ts";
+import { type Camp, campLabel, escapeHtml, routeName as shownName } from "./splits.ts";
 
 // Deleting a trial and moving it to another route, from the trial history.
 // Both ask first in a dialog: neither can be undone from the app.
@@ -30,7 +31,8 @@ type Options = {
 let pending: { action: "delete" | "reroute"; trial: EditableTrial } | null = null;
 
 function routeName(routes: Route[], id: string): string {
-  return routes.find((r) => r.id === id)?.name ?? id;
+  const route = routes.find((r) => r.id === id);
+  return route ? shownName(route) : id;
 }
 
 function renderPreview(opts: Options) {
@@ -39,14 +41,14 @@ function renderPreview(opts: Options) {
   const to = routes.find((r) => r.id === $<HTMLSelectElement>("trial-dialog-route").value);
   $<HTMLButtonElement>("trial-dialog-ok").disabled = !to;
   if (!to) {
-    $("trial-dialog-preview").innerHTML = `<p class="hint">付け替えられるルートがない。撃破や印が新しいルートのキャンプに収まり、完走した試行ならキャンプ数が同じルートだけを選べる。</p>`;
+    $("trial-dialog-preview").innerHTML = `<p class="hint">${t("trialDialog.noRoute")}</p>`;
     return;
   }
   const from = routes.find((r) => r.id === pending!.trial.route_id)?.camps ?? [];
   const items = campRenames(pending.trial.kills.length, from, to.camps)
     .map(
       (c, i) =>
-        `<li>${i + 1} つ目の撃破: ${c.from ? CAMP_LABELS[c.from] : "?"} → <strong>${CAMP_LABELS[c.to]}</strong></li>`,
+        `<li>${t("trialDialog.renamed", { n: i + 1, from: c.from ? campLabel(c.from) : "?", to: `<strong>${campLabel(c.to)}</strong>` })}</li>`,
     )
     .join("");
   $("trial-dialog-preview").innerHTML = `<ul class="renames">${items}</ul>`;
@@ -58,25 +60,23 @@ function open(opts: Options, action: "delete" | "reroute", id: number) {
   pending = { action, trial };
   const routes = opts.routes();
   const from = routeName(routes, trial.route_id);
-  $("trial-dialog-title").textContent = action === "delete" ? "この試行を消しますか" : "この試行のルートを付け替えますか";
-  $("trial-dialog-what").textContent = `${opts.describe(id)}（${from}）`;
+  $("trial-dialog-title").textContent = t(action === "delete" ? "trialDialog.delete" : "trialDialog.reroute");
+  $("trial-dialog-what").textContent = t("trialDialog.what", { trial: opts.describe(id), route: from });
   $("trial-dialog-route-field").hidden = action !== "reroute";
   $("trial-dialog-preview").innerHTML = "";
   const ok = $<HTMLButtonElement>("trial-dialog-ok");
   ok.disabled = false;
   ok.className = action === "delete" ? "danger" : "primary";
   if (action === "delete") {
-    $("trial-dialog-note").textContent =
-      "この試行が「これまでの試行」と集計から消えます。録画ファイルと、この試行から作ったお手本は残ります。元に戻せません。";
-    ok.textContent = "消す";
+    $("trial-dialog-note").textContent = t("trialDialog.deleteNote");
+    ok.textContent = t("common.delete");
   } else {
     const select = $<HTMLSelectElement>("trial-dialog-route");
     select.innerHTML = trial.movable_to
       .map((r) => `<option value="${escapeHtml(r)}">${escapeHtml(routeName(routes, r))}</option>`)
       .join("");
-    $("trial-dialog-note").textContent =
-      "撃破の順番はそのままで、キャンプ名を新しいルートの順に振り直します。録画の印と殴り始めも順番どおりに付いていきます。区間、お手本との差、集計は新しいルートで計算し直し、この試行は新しいルートの「これまでの試行」に移ります。元のルートへは同じ操作で戻せます。";
-    ok.textContent = "付け替える";
+    $("trial-dialog-note").textContent = t("trialDialog.rerouteNote");
+    ok.textContent = t("trialDialog.rerouteOk");
     renderPreview(opts);
   }
   $<HTMLDialogElement>("trial-dialog").showModal();

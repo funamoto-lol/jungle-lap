@@ -2,6 +2,7 @@
 // turns the playback second into an in-game time and writes it into the next
 // empty field of the reference form. The form's text stays the only copy of
 // the times, so typed fixes and key presses mix, and undo restores fields.
+import { t } from "./i18n/index.ts";
 import { type Camp, clock } from "./splits.ts";
 import { anchorTime, firstSpawn, parseClock, videoClock } from "./refvideo.ts";
 
@@ -56,17 +57,13 @@ export function press(d: Draft, key: Press, video: number, firstCamp: Camp): Edi
       d.starts[0]?.trim() === "" ? [{ slot: { field: "start", index: 0 }, value: clock(firstSpawn(firstCamp)) }] : [];
     return [{ slot: { field: "anchor" }, value: videoClock(video) }, ...start];
   }
-  const t = gameAt(d, video, firstCamp);
+  const at = gameAt(d, video, firstCamp);
   // Said to the user in the error note, so in the polite form (DESIGN.md「文言」).
-  if (t === null) return "先に S で、最初のキャンプを殴り始めた場面を合わせてください";
-  if (t < 0) return "ゲーム内 0:00 より前の場面になっています。S で合わせ直してください";
+  if (at === null) return t("capture.syncFirst");
+  if (at < 0) return t("capture.beforeZero");
   const index = key === "kill" ? nextKill(d) : nextStart(d);
-  if (index === null) {
-    return key === "kill"
-      ? "全キャンプの撃破が入っています。直すときは Z で取り消すか、欄を空にしてください"
-      : "殴り始めを入れられるキャンプがありません（残りのキャンプはすべて入っています）";
-  }
-  return [{ slot: { field: key, index }, value: clock(t) }];
+  if (index === null) return t(key === "kill" ? "capture.allKills" : "capture.noStartSlot");
+  return [{ slot: { field: key, index }, value: clock(at) }];
 }
 
 /** Empties every kill, fight start and the video anchor, so S syncs afresh. */

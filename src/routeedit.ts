@@ -1,4 +1,5 @@
-import { type Camp, CAMP_LABELS, escapeHtml } from "./splits.ts";
+import { t } from "./i18n/index.ts";
+import { type Camp, campLabel, escapeHtml, routeName } from "./splits.ts";
 
 // The route list: renaming, reordering and deleting user-made routes.
 // Trials and references keep kills by camp index, so the backend refuses
@@ -8,14 +9,19 @@ export type Route = { id: string; name: string; camps: Camp[]; builtin: boolean 
 /** What uses a user-made route (the Rust `RouteUse`). */
 export type RouteUse = { route_id: string; trials: number; references: string[] };
 
+/** The references of a use, "お手本「A」「B」". */
+function referencesUse(names: string[]): string {
+  return t("use.references", {
+    count: names.length,
+    names: names.map((name) => t("use.referenceName", { name })).join(t("sep.names")),
+  });
+}
+
 /** "試行 3 件、お手本「A」", or "" when nothing uses the route. */
 export function describeUse(use: RouteUse): string {
-  return [
-    use.trials > 0 ? `試行 ${use.trials} 件` : null,
-    use.references.length ? `お手本${use.references.map((n) => `「${n}」`).join("")}` : null,
-  ]
+  return [use.trials > 0 ? t("use.trials", { count: use.trials }) : null, use.references.length ? referencesUse(use.references) : null]
     .filter(Boolean)
-    .join("、");
+    .join(t("sep.list"));
 }
 
 /**
@@ -30,21 +36,17 @@ export function routeLocks(
   // Said to the user (in the button's tooltip and the delete dialog), so in
   // the polite form (DESIGN.md「文言」).
   if (route.builtin || !use) {
-    const fixed = "組み込みのルートは変えられません。";
+    const fixed = t("route.lock.builtin");
     return { reorder: fixed, delete: fixed, deleteTrials: 0 };
   }
   const used = describeUse(use);
   const running = state.running === route.id;
-  const reorder = running
-    ? "いま走っている試行のルートです。別のルートを選んでから直してください。"
-    : used
-      ? `${used}が使っているので、順番は直せません（名前は変えられます）。`
-      : null;
+  const reorder = running ? t("route.lock.running") : used ? t("route.lock.used", { uses: used }) : null;
   const remove =
     state.selected === route.id || running
-      ? "いま選んでいるルートです。別のルートを選んでから消してください。"
+      ? t("route.lock.selected")
       : use.references.length
-        ? `お手本${use.references.map((n) => `「${n}」`).join("")}が使っているので消せません。お手本を先に消すか、別のルートで作り直してください。`
+        ? t("route.lock.references", { uses: referencesUse(use.references) })
         : null;
   return { reorder, delete: remove, deleteTrials: use.trials };
 }
@@ -62,9 +64,9 @@ type Options = {
   reorder: (route: Route) => void;
 };
 
-const campLine = (camps: Camp[]) => camps.map((c) => CAMP_LABELS[c]).join(" → ");
+const campLine = (camps: Camp[]) => camps.map(campLabel).join(t("sep.arrow"));
 /** The same in the list, where a camp name never breaks in the middle (赤バ／フ). */
-const campLineHtml = (camps: Camp[]) => camps.map((c) => `<span class="nowrap">${CAMP_LABELS[c]}</span>`).join(" → ");
+const campLineHtml = (camps: Camp[]) => camps.map((c) => `<span class="nowrap">${escapeHtml(campLabel(c))}</span>`).join(t("sep.arrow"));
 
 /** The route list's items, with the buttons each route allows. */
 export function routeListHtml(routes: Route[], uses: RouteUse[], state: { selected: string; running: string | null }): string {
@@ -73,13 +75,13 @@ export function routeListHtml(routes: Route[], uses: RouteUse[], state: { select
       const use = uses.find((u) => u.route_id === r.id);
       const locks = routeLocks(r, use, state);
       const used = use ? describeUse(use) : "";
-      const info = r.builtin ? "組み込み" : used ? `使っている: ${used}` : "未使用";
+      const info = r.builtin ? t("route.builtin") : used ? t("route.usedBy", { uses: used }) : t("route.unused");
       const buttons = r.builtin
         ? ""
-        : `<span class="row-actions"><button type="button" class="link" data-route-edit="rename" data-route="${escapeHtml(r.id)}" title="名前はいつでも変えられる">名前を変える</button>` +
-          `<button type="button" class="link" data-route-edit="reorder" data-route="${escapeHtml(r.id)}"${locks.reorder ? ` disabled title="${escapeHtml(locks.reorder)}"` : ` title="キャンプの順番を作り直す"`}>順番を直す</button>` +
-          `<button type="button" class="link danger" data-route-edit="delete" data-route="${escapeHtml(r.id)}"${locks.delete ? ` disabled title="${escapeHtml(locks.delete)}"` : ` title="このルートを消す"`}>消す</button></span>`;
-      return `<li${r.id === state.selected ? ` class="selected"` : ""}><span class="row-main"><strong>${escapeHtml(r.name)}</strong> <span class="hint">${campLineHtml(r.camps)} ・ ${escapeHtml(info)}</span></span>${buttons}</li>`;
+        : `<span class="row-actions"><button type="button" class="link" data-route-edit="rename" data-route="${escapeHtml(r.id)}" title="${escapeHtml(t("route.rename.title"))}">${escapeHtml(t("route.rename"))}</button>` +
+          `<button type="button" class="link" data-route-edit="reorder" data-route="${escapeHtml(r.id)}" title="${escapeHtml(locks.reorder ?? t("route.reorder.title"))}"${locks.reorder ? " disabled" : ""}>${escapeHtml(t("route.reorder"))}</button>` +
+          `<button type="button" class="link danger" data-route-edit="delete" data-route="${escapeHtml(r.id)}" title="${escapeHtml(locks.delete ?? t("route.delete.title"))}"${locks.delete ? " disabled" : ""}>${escapeHtml(t("common.delete"))}</button></span>`;
+      return `<li${r.id === state.selected ? ` class="selected"` : ""}><span class="row-main"><strong>${escapeHtml(routeName(r))}</strong> <span class="hint">${campLineHtml(r.camps)}${t("sep.item")}${escapeHtml(info)}</span></span>${buttons}</li>`;
     })
     .join("");
 }
@@ -91,27 +93,25 @@ function open(opts: Options, action: "rename" | "delete", id: string) {
   if (!route || route.builtin) return;
   pending = { action, route };
   const locks = routeLocks(route, opts.uses().find((u) => u.route_id === id), opts.state());
-  $("route-dialog-title").textContent = action === "rename" ? "このルートの名前を変えますか" : "このルートを消しますか";
-  $("route-dialog-what").textContent = `${route.name}（${campLine(route.camps)}）`;
+  $("route-dialog-title").textContent = t(action === "rename" ? "route.dialog.rename" : "route.dialog.delete");
+  $("route-dialog-what").textContent = t("route.dialog.what", { name: routeName(route), camps: campLine(route.camps) });
   $("route-dialog-name-field").hidden = action !== "rename";
   $<HTMLInputElement>("route-dialog-name").value = route.name;
   const withTrials = $<HTMLInputElement>("route-dialog-with-trials");
   withTrials.checked = false;
   $("route-dialog-trials-field").hidden = action !== "delete" || locks.deleteTrials === 0 || locks.delete !== null;
-  $("route-dialog-trials-text").textContent = `このルートの試行 ${locks.deleteTrials} 件もすべて消します`;
+  $("route-dialog-trials-text").textContent = t("route.dialog.withTrials", { count: locks.deleteTrials });
   const ok = $<HTMLButtonElement>("route-dialog-ok");
   ok.className = action === "delete" ? "danger" : "primary";
   if (action === "rename") {
-    $("route-dialog-note").textContent = "試行とお手本はそのままで、このルートの名前だけが変わります。";
-    ok.textContent = "変える";
+    $("route-dialog-note").textContent = t("route.dialog.renameNote");
+    ok.textContent = t("route.dialog.renameOk");
     ok.disabled = false;
   } else {
     $("route-dialog-note").textContent =
       locks.delete ??
-      (locks.deleteTrials > 0
-        ? `このルートの試行が ${locks.deleteTrials} 件あります。試行を残すときは、「これまでの試行」の「ルートを変える」で別のルートへ移してから消してください。試行ごと消すと、録画ファイルは残りますが元に戻せません。`
-        : "このルートを使う試行とお手本はありません。元に戻せません。");
-    ok.textContent = "消す";
+      (locks.deleteTrials > 0 ? t("route.dialog.trialsNote", { count: locks.deleteTrials }) : t("route.dialog.unusedNote"));
+    ok.textContent = t("common.delete");
     ok.disabled = locks.delete !== null || locks.deleteTrials > 0;
   }
   $<HTMLDialogElement>("route-dialog").showModal();

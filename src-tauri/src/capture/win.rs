@@ -46,6 +46,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{BOOL, HSTRING, IInspectable, Interface, PWSTR};
 
 use super::{EncodeConfig, Pacer, TICKS_PER_SEC, fit, output_size};
+use crate::msg::Msg;
 
 pub const SUPPORTED: bool = true;
 
@@ -54,8 +55,10 @@ pub const SUPPORTED: bool = true;
 /// process; its window class is not checked).
 const GAME_EXE: &str = "League of Legends.exe";
 
-fn error(context: &str) -> impl Fn(windows::core::Error) -> String + '_ {
-    move |e| format!("{context}: {} ({:#010x})", e.message(), e.code().0)
+/// What failed (`key`, said in the window's language) with what Windows
+/// said about it, which is not translated.
+fn error(key: &'static str) -> impl Fn(windows::core::Error) -> Msg {
+    move |e| Msg::new(key).with("detail", format!("{} ({:#010x})", e.message(), e.code().0))
 }
 
 /// The performance counter in 100 ns ticks, the clock `SystemRelativeTime`
@@ -132,7 +135,7 @@ struct Shared {
     /// Ticks of the first and last encoded frame, `i64::MIN` until there is one.
     first_frame: AtomicI64,
     last_frame: AtomicI64,
-    failure: Mutex<Option<String>>,
+    failure: Mutex<Option<Msg>>,
 }
 
 pub struct Capture {
@@ -143,7 +146,7 @@ pub struct Capture {
 impl Capture {
     /// Starts recording window `hwnd` to `video`. Returns once the capture
     /// and the encoder are set up, or with why they could not be.
-    pub fn start(hwnd: isize, video: &Path, config: EncodeConfig) -> Result<Self, String> {
+    pub fn start(hwnd: isize, video: &Path, config: EncodeConfig) -> Result<Self, Msg> {
         let shared = Arc::new(Shared {
             first_frame: AtomicI64::new(i64::MIN),
             last_frame: AtomicI64::new(i64::MIN),
@@ -155,10 +158,10 @@ impl Capture {
         let thread = std::thread::Builder::new()
             .name("capture".into())
             .spawn(move || run(hwnd, &path, config, &thread_shared, &ready_tx))
-            .map_err(|e| e.to_string())?;
+            .map_err(Msg::internal)?;
         let ready = ready_rx
             .recv_timeout(Duration::from_secs(10))
-            .unwrap_or_else(|_| Err("録画の準備が 10 秒で終わりません".into()));
+            .unwrap_or_else(|_| Err("error.capture.timeout".into()));
         let capture = Self {
             shared,
             thread: Some(thread),
@@ -177,12 +180,12 @@ impl Capture {
     }
 
     /// Why the capture thread stopped on its own, if it did.
-    pub fn failure(&self) -> Option<String> {
+    pub fn failure(&self) -> Option<Msg> {
         self.shared.failure.lock().ok()?.clone()
     }
 
     /// Stops and finishes the video. Returns the last frame's tick.
-    pub fn stop(&mut self) -> Result<Option<i64>, String> {
+    pub fn stop(&mut self) -> Result<Option<i64>, Msg> {
         self.join();
         if let Some(err) = self.failure() {
             return Err(err);
@@ -209,12 +212,12 @@ fn run(
     path: &HSTRING,
     config: EncodeConfig,
     shared: &Shared,
-    ready: &mpsc::Sender<Result<(), String>>,
+    ready: &mpsc::Sender<Result<(), Msg>>,
 ) {
     // Already initialized in another mode is fine for what is used here.
     let _ = unsafe { RoInitialize(RO_INIT_MULTITHREADED) };
     if let Err(err) = unsafe { MFStartup(MF_VERSION, MFSTARTUP_FULL) } {
-        let _ = ready.send(Err(error("Media Foundation を始められません")(err)));
+        let _ = ready.send(Err(error("error.capture.mediaFoundation")(err)));
         return;
     }
     let result = match Recording::new(HWND(hwnd as *mut _), path, config) {
@@ -230,7 +233,7 @@ fn run(
         }
     };
     if let Err(err) = result {
-        eprintln!("recording failed: {err}");
+        eprintln!("recording failed: {err:?}");
         if let Ok(mut failure) = shared.failure.lock() {
             *failure = Some(err);
         }
@@ -257,12 +260,13 @@ impl Converter {
         input: (u32, u32),
         output: (u32, u32),
         fps: u32,
-    ) -> Result<Self, String> {
-        let video_device: ID3D11VideoDevice =
-            device.cast().map_err(error("GPU の映像処理が使えません"))?;
+    ) -> Result<Self, Msg> {
+        let video_device: ID3D11VideoDevice = device
+            .cast()
+            .map_err(error("error.capture.videoProcessing"))?;
         let video_context: ID3D11VideoContext = context
             .cast()
-            .map_err(error("GPU の映像処理が使えません"))?;
+            .map_err(error("error.capture.videoProcessing"))?;
         let rate = DXGI_RATIONAL {
             Numerator: fps,
             Denominator: 1,
@@ -278,9 +282,9 @@ impl Converter {
             Usage: D3D11_VIDEO_USAGE_PLAYBACK_NORMAL,
         };
         let enumerator = unsafe { video_device.CreateVideoProcessorEnumerator(&desc) }
-            .map_err(error("映像の変換を準備できません"))?;
+            .map_err(error("error.capture.converterSetup"))?;
         let processor = unsafe { video_device.CreateVideoProcessor(&enumerator, 0) }
-            .map_err(error("映像の変換を準備できません"))?;
+            .map_err(error("error.capture.converterSetup"))?;
         let (l, t, r, b) = fit(input.0, input.1, output.0, output.1);
         unsafe {
             video_context.VideoProcessorSetStreamFrameFormat(
@@ -335,7 +339,7 @@ impl Converter {
     }
 
     /// Draws `source` (BGRA) into `target` (NV12, the video's size).
-    fn convert(&self, source: &ID3D11Texture2D, target: &ID3D11Texture2D) -> Result<(), String> {
+    fn convert(&self, source: &ID3D11Texture2D, target: &ID3D11Texture2D) -> Result<(), Msg> {
         let input_desc = D3D11_VIDEO_PROCESSOR_INPUT_VIEW_DESC {
             FourCC: 0,
             ViewDimension: D3D11_VPIV_DIMENSION_TEXTURE2D,
@@ -362,7 +366,7 @@ impl Converter {
                     &input_desc,
                     Some(&mut input),
                 )
-                .map_err(error("映像を変換できません"))?;
+                .map_err(error("error.capture.convert"))?;
             self.device
                 .CreateVideoProcessorOutputView(
                     target,
@@ -370,9 +374,9 @@ impl Converter {
                     &output_desc,
                     Some(&mut output),
                 )
-                .map_err(error("映像を変換できません"))?;
+                .map_err(error("error.capture.convert"))?;
         }
-        let output = output.ok_or("映像の出力先を作れません")?;
+        let output = output.ok_or("error.capture.output")?;
         let mut stream = D3D11_VIDEO_PROCESSOR_STREAM {
             Enable: true.into(),
             pInputSurface: ManuallyDrop::new(input),
@@ -388,7 +392,7 @@ impl Converter {
         };
         // The stream only borrowed the input view.
         unsafe { ManuallyDrop::drop(&mut stream.pInputSurface) };
-        blt.map_err(error("映像を変換できません"))
+        blt.map_err(error("error.capture.convert"))
     }
 }
 
@@ -515,7 +519,7 @@ fn texture(
     device: &ID3D11Device,
     (width, height): (u32, u32),
     format: DXGI_FORMAT,
-) -> Result<ID3D11Texture2D, String> {
+) -> Result<ID3D11Texture2D, Msg> {
     let desc = D3D11_TEXTURE2D_DESC {
         Width: width,
         Height: height,
@@ -533,13 +537,13 @@ fn texture(
     };
     let mut texture = None;
     unsafe { device.CreateTexture2D(&desc, None, Some(&mut texture)) }
-        .map_err(error("映像の置き場を作れません"))?;
-    texture.ok_or_else(|| "映像の置き場を作れません".into())
+        .map_err(error("error.capture.texture"))?;
+    texture.ok_or_else(|| "error.capture.texture".into())
 }
 
 /// A D3D11 device on the default GPU that the video processor and the
 /// encoder can share.
-fn create_device(driver: D3D_DRIVER_TYPE) -> Result<(ID3D11Device, ID3D11DeviceContext), String> {
+fn create_device(driver: D3D_DRIVER_TYPE) -> Result<(ID3D11Device, ID3D11DeviceContext), Msg> {
     let mut device = None;
     let mut context = None;
     unsafe {
@@ -555,9 +559,9 @@ fn create_device(driver: D3D_DRIVER_TYPE) -> Result<(ID3D11Device, ID3D11DeviceC
             Some(&mut context),
         )
     }
-    .map_err(error("GPU を使えません"))?;
-    let device: ID3D11Device = device.ok_or("GPU を使えません")?;
-    let context: ID3D11DeviceContext = context.ok_or("GPU を使えません")?;
+    .map_err(error("error.capture.gpu"))?;
+    let device: ID3D11Device = device.ok_or("error.capture.gpu")?;
+    let context: ID3D11DeviceContext = context.ok_or("error.capture.gpu")?;
     // The encoder uses the device from its own threads.
     if let Ok(mt) = device.cast::<ID3D11Multithread>() {
         let _ = unsafe { mt.SetMultithreadProtected(true) };
@@ -566,48 +570,46 @@ fn create_device(driver: D3D_DRIVER_TYPE) -> Result<(ID3D11Device, ID3D11DeviceC
 }
 
 impl Recording {
-    fn new(hwnd: HWND, path: &HSTRING, config: EncodeConfig) -> Result<Self, String> {
+    fn new(hwnd: HWND, path: &HSTRING, config: EncodeConfig) -> Result<Self, Msg> {
         let (device, context) = create_device(D3D_DRIVER_TYPE_HARDWARE)?;
-        let dxgi: IDXGIDevice = device.cast().map_err(error("GPU を使えません"))?;
+        let dxgi: IDXGIDevice = device.cast().map_err(error("error.capture.gpu"))?;
         let rt_device: IDirect3DDevice = unsafe { CreateDirect3D11DeviceFromDXGIDevice(&dxgi) }
             .and_then(|d: IInspectable| d.cast())
-            .map_err(error("GPU を使えません"))?;
+            .map_err(error("error.capture.gpu"))?;
 
         let interop = windows::core::factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>()
-            .map_err(error(
-                "画面の取得が使えません（Windows 10 1903 以降が要ります）",
-            ))?;
-        let item: GraphicsCaptureItem = unsafe { interop.CreateForWindow(hwnd) }
-            .map_err(error("LoL の画面を取得できません"))?;
+            .map_err(error("error.capture.unsupported"))?;
+        let item: GraphicsCaptureItem =
+            unsafe { interop.CreateForWindow(hwnd) }.map_err(error("error.capture.window"))?;
         let closed = Arc::new(AtomicBool::new(false));
         let on_closed = Arc::clone(&closed);
         item.Closed(&TypedEventHandler::new(move |_, _| {
             on_closed.store(true, Ordering::Release);
             Ok(())
         }))
-        .map_err(error("LoL の画面を取得できません"))?;
-        let pool_size = item.Size().map_err(error("LoL の画面を取得できません"))?;
+        .map_err(error("error.capture.window"))?;
+        let pool_size = item.Size().map_err(error("error.capture.window"))?;
         let pool =
             Direct3D11CaptureFramePool::CreateFreeThreaded(&rt_device, PIXEL_FORMAT, 2, pool_size)
-                .map_err(error("LoL の画面を取得できません"))?;
+                .map_err(error("error.capture.window"))?;
         let (tx, frame_arrived) = mpsc::sync_channel(1);
         pool.FrameArrived(&TypedEventHandler::new(move |_, _| {
             let _ = tx.try_send(());
             Ok(())
         }))
-        .map_err(error("LoL の画面を取得できません"))?;
+        .map_err(error("error.capture.window"))?;
         let session = pool
             .CreateCaptureSession(&item)
-            .map_err(error("LoL の画面を取得できません"))?;
+            .map_err(error("error.capture.window"))?;
 
         let input = size_of(pool_size);
         let output = output_size(input.0, input.1, config.height);
         let converter = Converter::new(&device, &context, input, output, config.fps)?;
         let encoder = Encoder::new(path, &device, output, config)
-            .map_err(error("H.264 の符号化を始められません"))?;
+            .map_err(error("error.capture.encoderStart"))?;
         session
             .StartCapture()
-            .map_err(error("LoL の画面の取得を始められません"))?;
+            .map_err(error("error.capture.captureStart"))?;
         Ok(Self {
             device,
             rt_device,
@@ -624,7 +626,7 @@ impl Recording {
     }
 
     /// Encodes frames until told to stop or the window closes.
-    fn run(&mut self, shared: &Shared) -> Result<(), String> {
+    fn run(&mut self, shared: &Shared) -> Result<(), Msg> {
         while !shared.stop.load(Ordering::Acquire) && !self.closed.load(Ordering::Acquire) {
             match self.frame_arrived.recv_timeout(Duration::from_millis(100)) {
                 Ok(()) | Err(RecvTimeoutError::Timeout) => {}
@@ -640,19 +642,19 @@ impl Recording {
         Ok(())
     }
 
-    fn on_frame(&mut self, frame: &Direct3D11CaptureFrame, shared: &Shared) -> Result<(), String> {
-        let content = frame.ContentSize().map_err(error("フレームを読めません"))?;
+    fn on_frame(&mut self, frame: &Direct3D11CaptureFrame, shared: &Shared) -> Result<(), Msg> {
+        let content = frame.ContentSize().map_err(error("error.capture.frame"))?;
         if content != self.pool_size {
             // The window was resized: new surfaces, and this frame is skipped.
             self.pool_size = content;
             self.pool
                 .Recreate(&self.rt_device, PIXEL_FORMAT, 2, content)
-                .map_err(error("フレームを読めません"))?;
+                .map_err(error("error.capture.frame"))?;
             return Ok(());
         }
         let time = frame
             .SystemRelativeTime()
-            .map_err(error("フレームを読めません"))?
+            .map_err(error("error.capture.frame"))?
             .Duration;
         if !self.pacer.keep(time) {
             return Ok(());
@@ -660,7 +662,7 @@ impl Recording {
         let input = size_of(content);
         if input != self.converter.input {
             let context =
-                unsafe { self.device.GetImmediateContext() }.map_err(error("GPU を使えません"))?;
+                unsafe { self.device.GetImmediateContext() }.map_err(error("error.capture.gpu"))?;
             self.converter = Converter::new(
                 &self.device,
                 &context,
@@ -673,28 +675,28 @@ impl Recording {
             .Surface()
             .and_then(|s| s.cast::<IDirect3DDxgiInterfaceAccess>())
             .and_then(|a| unsafe { a.GetInterface() })
-            .map_err(error("フレームを読めません"))?;
+            .map_err(error("error.capture.frame"))?;
         // A fresh target per frame: the encoder may still hold earlier ones.
         let target = texture(&self.device, self.converter.output, DXGI_FORMAT_NV12)?;
         self.converter.convert(&source, &target)?;
         let first = *self.first.get_or_insert(time);
         self.encoder
             .write(&target, time - first, self.pacer.interval())
-            .map_err(error("H.264 に書けません"))?;
+            .map_err(error("error.capture.encode"))?;
         shared.first_frame.store(first, Ordering::Release);
         shared.last_frame.store(time, Ordering::Release);
         Ok(())
     }
 
     /// Ends the capture and finishes the file.
-    fn finish(self) -> Result<(), String> {
+    fn finish(self) -> Result<(), Msg> {
         let _ = self.session.Close();
         let _ = self.pool.Close();
         if self.first.is_none() {
             // No frame was written; finalizing an empty file only fails.
             return Ok(());
         }
-        unsafe { self.encoder.writer.Finalize() }.map_err(error("録画を閉じられません"))
+        unsafe { self.encoder.writer.Finalize() }.map_err(error("error.capture.finalize"))
     }
 }
 
@@ -721,7 +723,7 @@ mod tests {
     }
 
     /// 90 changing 1440p BGRA frames through the converter and the encoder.
-    fn encode(video: &Path) -> Result<(), String> {
+    fn encode(video: &Path) -> Result<(), Msg> {
         let _ = unsafe { RoInitialize(RO_INIT_MULTITHREADED) };
         unsafe { MFStartup(MF_VERSION, MFSTARTUP_FULL) }.map_err(error("MFStartup"))?;
         let (device, context) = create_device(D3D_DRIVER_TYPE_HARDWARE)
@@ -767,7 +769,7 @@ mod tests {
 
     /// NV12 frames made on the CPU straight into the encoder, for runners
     /// whose GPU has no video processor: the Media Foundation half alone.
-    fn encode_nv12(video: &Path) -> Result<(), String> {
+    fn encode_nv12(video: &Path) -> Result<(), Msg> {
         let _ = unsafe { RoInitialize(RO_INIT_MULTITHREADED) };
         unsafe { MFStartup(MF_VERSION, MFSTARTUP_FULL) }.map_err(error("MFStartup"))?;
         let (device, _) = create_device(D3D_DRIVER_TYPE_HARDWARE)
@@ -833,7 +835,7 @@ mod tests {
 
     /// Runs `encode` into a fresh file and checks it is a fragmented MP4, or
     /// prints why it could not run here.
-    fn check_mp4(name: &str, encode: fn(&Path) -> Result<(), String>) {
+    fn check_mp4(name: &str, encode: fn(&Path) -> Result<(), Msg>) {
         let dir =
             std::env::temp_dir().join(format!("jungle-clear-encode-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -848,7 +850,7 @@ mod tests {
                 // Fragmented: the frames are in movie fragments.
                 assert!(bytes.windows(4).any(|w| w == b"moof"));
             }
-            Err(why) => println!("skipped: {why}"),
+            Err(why) => println!("skipped: {why:?}"),
         }
         let _ = std::fs::remove_dir_all(&dir);
     }
