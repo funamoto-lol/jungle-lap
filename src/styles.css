@@ -291,6 +291,37 @@ footer.legal .language {
   font-size: var(--text-sm);
 }
 
+/* 診断情報を書き出す, under the language: for a bug report, so out of the
+   way of play. The sentence, the button and the saved path wrap together. */
+footer.legal .report {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 8px;
+  color: var(--text);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+
+#diagnostics-saved {
+  overflow-wrap: anywhere;
+}
+
+/* 入るもの and 入らないもの in the export dialog: h3 under the dialog's
+   h2, sized as a heading inside a section, no bigger than the text
+   (DESIGN.md「文字」: the h4 size). */
+dialog.trial-dialog .dialog-list-title {
+  margin: 8px 0 0;
+  font-size: var(--text-md);
+  line-height: var(--leading-md);
+}
+
+dialog.trial-dialog .dialog-list {
+  margin: 4px 0 8px;
+  padding-left: 1.4em;
+}
+
 /* The numbers looked at during play: the clock and the current trial's
    cumulative delta (DESIGN.md「文字」 --text-2xl). */
 .clock,
@@ -761,6 +792,11 @@ section .error {
 
 .error-band .error-text {
   flex: 1 1 auto;
+}
+
+/* 閉じる keeps its width when a long message wraps (the export dialog). */
+.error-band .error-close {
+  flex: none;
 }
 
 /* Read by screen readers, not shown. */

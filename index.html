@@ -96,6 +96,32 @@
       </form>
     </dialog>
 
+    <dialog id="diagnostics-dialog" class="trial-dialog" aria-labelledby="diagnostics-title">
+      <h2 id="diagnostics-title" data-i18n="diagnostics.title"></h2>
+      <p id="diagnostics-what"></p>
+      <h3 class="dialog-list-title" data-i18n="diagnostics.includes"></h3>
+      <ul class="dialog-list">
+        <li data-i18n="diagnostics.include.log"></li>
+        <li data-i18n="diagnostics.include.app"></li>
+        <li data-i18n="diagnostics.include.store"></li>
+      </ul>
+      <h3 class="dialog-list-title" data-i18n="diagnostics.excludes"></h3>
+      <ul class="dialog-list">
+        <li data-i18n="diagnostics.exclude.names"></li>
+        <li data-i18n="diagnostics.exclude.champions"></li>
+        <li data-i18n="diagnostics.exclude.routes"></li>
+        <li data-i18n="diagnostics.exclude.recordings"></li>
+      </ul>
+      <p class="hint" data-i18n="diagnostics.note"></p>
+      <div id="diagnostics-error" class="error error-band" role="alert" hidden>
+        <span class="error-text"></span><button type="button" class="link error-close" data-i18n="common.close"></button>
+      </div>
+      <div class="actions">
+        <button id="diagnostics-cancel" type="button" data-i18n="common.cancel"></button>
+        <button id="diagnostics-save" class="primary" type="button" data-i18n="diagnostics.save"></button>
+      </div>
+    </dialog>
+
     <div id="error" class="error error-band" role="alert" hidden>
       <span id="error-text" class="error-text"></span>
       <button id="error-close" type="button" class="link error-close" data-i18n="common.close"></button>
@@ -330,6 +356,15 @@
     <footer class="legal">
       <!-- The window's language (DESIGN.md「文言の置き場」); "" follows the OS. -->
       <label class="language"><span aria-hidden="true">🌐</span> <span data-i18n="language.label"></span> <select id="language"></select></label>
+      <!-- For a bug report: the dialog says what goes in before saving (src/diagnostics.ts). -->
+      <div class="report">
+        <span data-i18n="diagnostics.lead"></span>
+        <button id="diagnostics-open" type="button" data-i18n="diagnostics.open"></button>
+        <span id="diagnostics-saved" role="status" hidden
+          ><span id="diagnostics-saved-text"></span>
+          <button id="diagnostics-reveal" type="button" data-i18n="diagnostics.reveal"></button
+        ></span>
+      </div>
       <p>
         Jungle Lap isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.
       </p>

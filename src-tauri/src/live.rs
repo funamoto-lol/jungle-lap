@@ -33,33 +33,60 @@ pub enum Reading {
     OtherMode(String),
 }
 
+/// Why a poll read nothing. Only the kind is kept: it goes to the
+/// diagnostics log, which never holds text from the game or the network.
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Failure {
+    /// Nothing listens on the port: no game is running.
+    Connect,
+    Timeout,
+    /// The game answered with an HTTP error status.
+    Status,
+    /// Any other request error, or a body that is not JSON.
+    Request,
+    /// The loading screen's error payload.
+    NotReady,
+    /// gameTime, currentGold, level, or the active player is missing.
+    Missing,
+}
+
 /// One poll.
-pub async fn fetch(client: &reqwest::Client) -> Result<Reading, String> {
+pub async fn fetch(client: &reqwest::Client) -> Result<Reading, Failure> {
+    let kind = |e: reqwest::Error| {
+        if e.is_connect() {
+            Failure::Connect
+        } else if e.is_timeout() {
+            Failure::Timeout
+        } else if e.is_status() {
+            Failure::Status
+        } else {
+            Failure::Request
+        }
+    };
     let body: Value = client
         .get(ALL_GAME_DATA_URL)
         .send()
         .await
         .and_then(|r| r.error_for_status())
-        .map_err(|e| e.to_string())?
+        .map_err(kind)?
         .json()
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(kind)?;
     read(&body)
 }
 
 /// Sorts a payload by game mode before reading anything else from it.
 /// The loading screen's error payload is an error, as before.
-pub fn read(data: &Value) -> Result<Reading, String> {
+pub fn read(data: &Value) -> Result<Reading, Failure> {
     if data.get("errorCode").is_some() {
-        return Err("the game is not ready (allgamedata returned an error)".to_string());
+        return Err(Failure::NotReady);
     }
     match data["gameData"]["gameMode"].as_str() {
         Some(PRACTICE_TOOL) => {}
         mode => return Ok(Reading::OtherMode(mode.unwrap_or_default().to_string())),
     }
-    let sample = parse(data).ok_or_else(|| {
-        "allgamedata is missing gameTime, currentGold, level, or the active player".to_string()
-    })?;
+    let sample = parse(data).ok_or(Failure::Missing)?;
     Ok(Reading::Practice {
         sample,
         champion: champion(data),
