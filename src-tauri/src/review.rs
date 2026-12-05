@@ -365,6 +365,9 @@ pub struct Nearby {
 #[derive(Serialize)]
 pub struct ReviewView {
     trial_id: u64,
+    /// The picker's line for the trial, to name one the picker does not list
+    /// (opened from the trend without a recording).
+    summary: TrialSummary,
     recording: Option<RecordingView>,
     rows: Vec<ReviewRow>,
     /// Where the most time was lost to the reference, if anywhere.
@@ -385,47 +388,86 @@ pub struct ReviewView {
 type Apps<'a> = State<'a, Mutex<crate::App>>;
 type Reviewing<'a> = State<'a, Mutex<ReviewState>>;
 
-/// The review picker's trials.
+/// The review picker's trials. Only trials with a recording are offered:
+/// one without can only be read, which the trial history already does.
 #[derive(Serialize)]
 pub struct ReviewTrials {
     /// The header's route: an `open` trial on another one is named as such,
     /// one on it is older than the list.
     route_id: String,
-    /// Finished trials of the selected route, newest first, as the trial
-    /// history narrows them.
+    /// Finished trials of the selected route that have a recording, newest
+    /// first, as the trial history narrows them.
     trials: Vec<TrialSummary>,
+    /// Finished trials of the selected route left out for having no
+    /// recording, so an empty list can say why it is empty.
+    unrecorded: usize,
     /// The open trial when the list leaves it out (opened from the trend on
-    /// another route or older than the list), so the picker still names it.
+    /// another route or older than the list) and it has a recording, so the
+    /// picker still names it.
     open: Option<TrialSummary>,
+    /// Whether the asked `open` trial is still a finished trial in the store,
+    /// listed or not, so the review keeps showing one without a recording.
+    open_exists: bool,
 }
 
 #[tauri::command]
-pub fn review_trials(app: Apps, open: Option<u64>) -> Result<ReviewTrials, Msg> {
+pub fn review_trials(
+    handle: AppHandle,
+    app: Apps,
+    state: Reviewing,
+    open: Option<u64>,
+    rescan: bool,
+) -> Result<ReviewTrials, Msg> {
+    // Taken and let go before the review lock, which is held across the app lock.
+    let wanted = linked_ids(&app)?;
+    let mut state = state.lock().map_err(Msg::internal)?;
+    if rescan {
+        state.recordings = None;
+    }
+    let root = recordings_dir(&handle);
+    let recordings = state.refresh(root.as_deref(), wanted.iter().map(String::as_str));
     let app = app.lock().map_err(Msg::internal)?;
-    Ok(review_list(&app.store, open))
+    Ok(review_list(&app.store, open, |t| {
+        recording_of(t, recordings).is_some()
+    }))
 }
 
-fn review_list(store: &Store, open: Option<u64>) -> ReviewTrials {
+fn finished(t: &Trial) -> bool {
+    !t.kills.is_empty() && t.status != TrialStatus::InProgress
+}
+
+/// The picker's trials, `recorded` telling which have a recording (the same
+/// test as `review_recorded`, which marks the history's "録画なし").
+fn review_list(
+    store: &Store,
+    open: Option<u64>,
+    recorded: impl Fn(&Trial) -> bool,
+) -> ReviewTrials {
     let route = store.active_route();
-    let finished = |t: &&Trial| !t.kills.is_empty() && t.status != TrialStatus::InProgress;
-    let trials: Vec<TrialSummary> = store
+    let (with, without): (Vec<&Trial>, Vec<&Trial>) = store
         .trials
         .iter()
         .rev()
-        .filter(finished)
-        .filter(|t| t.route_id == route.id)
+        .filter(|t| finished(t) && t.route_id == route.id)
+        .partition(|t| recorded(t));
+    let trials: Vec<TrialSummary> = with
+        .into_iter()
         .take(LIST_LEN)
         .map(|t| trial_summary(t, Some(route.clone())))
         .collect();
-    let open = open
-        .filter(|id| !trials.iter().any(|s| s.id == *id))
+    let open_trial = open
         .and_then(|id| store.trials.iter().find(|t| t.id == id))
-        .filter(finished)
+        .filter(|t| finished(t));
+    let listed = |t: &Trial| trials.iter().any(|s| s.id == t.id);
+    let open_summary = open_trial
+        .filter(|t| !listed(t) && recorded(t))
         .map(|t| trial_summary(t, store.route(&t.route_id)));
     ReviewTrials {
         route_id: route.id,
+        unrecorded: without.len(),
+        open_exists: open_trial.is_some(),
+        open: open_summary,
         trials,
-        open,
     }
 }
 
@@ -480,8 +522,7 @@ pub fn review_recorded(
         .store
         .trials
         .iter()
-        .filter(|t| !t.kills.is_empty() && t.status != TrialStatus::InProgress)
-        .filter(|t| recording_of(t, recordings).is_some())
+        .filter(|t| finished(t) && recording_of(t, recordings).is_some())
         .map(|t| t.id)
         .collect())
 }
@@ -540,6 +581,7 @@ fn with_trial(
     let splits = trial_rows(&camps, &trial, reference);
     Ok(ReviewView {
         trial_id,
+        summary: trial_summary(&trial, app.store.route(&trial.route_id)),
         loss: biggest_loss(&splits),
         breakdown: breakdown(&splits),
         rows: review_rows(&camps, &trial, reference, recording),
@@ -686,24 +728,61 @@ mod tests {
             ..Store::default()
         };
         let ids = |l: &ReviewTrials| l.trials.iter().map(|s| s.id).collect::<Vec<_>>();
-        let list = review_list(&store, None);
+        let all = |_: &Trial| true;
+        let list = review_list(&store, None, all);
         // Only red's finished trials, as the trial history narrows them.
         assert_eq!(ids(&list), vec![2]);
         assert_eq!(list.route_id, "red-6");
         assert!(list.open.is_none());
         // A blue trial opened from the trend stays named in the picker.
-        let list = review_list(&store, Some(3));
+        let list = review_list(&store, Some(3), all);
         assert_eq!(ids(&list), vec![2]);
         assert_eq!(list.open.as_ref().map(|s| s.id), Some(3));
         // One already in the list, or still running, is not added.
-        assert!(review_list(&store, Some(2)).open.is_none());
-        assert!(review_list(&store, Some(4)).open.is_none());
+        assert!(review_list(&store, Some(2), all).open.is_none());
+        assert!(review_list(&store, Some(4), all).open.is_none());
         // Switching the header's route switches the list.
         let blue = Store {
             selected_route: Some("blue-6".into()),
             ..store
         };
-        assert_eq!(ids(&review_list(&blue, None)), vec![3, 1]);
+        assert_eq!(ids(&review_list(&blue, None, all)), vec![3, 1]);
+    }
+
+    #[test]
+    fn picker_leaves_out_trials_without_a_recording() {
+        let on = |id: u64, recording: Option<&str>| Trial {
+            id,
+            route_id: "blue-6".into(),
+            recording: recording.map(Into::into),
+            ..trial(Vec::new())
+        };
+        let store = Store {
+            trials: vec![
+                on(1, None),
+                on(2, Some("r")),
+                on(3, Some("gone")),
+                on(4, None),
+            ],
+            selected_route: Some("blue-6".into()),
+            ..Store::default()
+        };
+        // As `review_recorded` tells: no recording id, or one not found.
+        let recs = [rec_at("r", 0, 1_000)];
+        let recorded = |t: &Trial| recording_of(t, &recs).is_some();
+        let list = review_list(&store, None, recorded);
+        assert_eq!(list.trials.iter().map(|s| s.id).collect::<Vec<_>>(), [2]);
+        assert_eq!(list.unrecorded, 3);
+        // Opened from the trend, a trial without one is not added either,
+        // but the review is told it still exists.
+        let opened = review_list(&store, Some(4), recorded);
+        assert!(opened.open.is_none());
+        assert!(opened.open_exists);
+        assert!(!review_list(&store, Some(9), recorded).open_exists);
+        // None recorded: the list is empty and says how many were left out.
+        let none = review_list(&store, None, |_: &Trial| false);
+        assert!(none.trials.is_empty());
+        assert_eq!(none.unrecorded, 4);
     }
 
     fn trial(marks: Vec<Mark>) -> Trial {

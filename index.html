@@ -173,10 +173,11 @@
 
       <!-- Right after the trial history: a run lands there, and its "録画で見る"
            opens it here (DESIGN.md「節の並び」). The picker lists the header's
-           route's trials, as the history does. -->
+           route's trials that have a recording, as the history does. -->
       <section id="review">
         <h3 data-i18n="review.title"></h3>
-        <p id="review-empty" class="hint" data-i18n="review.empty" hidden></p>
+        <!-- src/review.ts writes it: no trials yet, or none recorded. -->
+        <p id="review-empty" class="hint" hidden></p>
         <div class="actions">
           <label id="review-trial-field"><span data-i18n="review.trial"></span> <select id="review-trial"></select></label>
           <button id="review-refresh" type="button" data-i18n-title="review.refresh.title" data-i18n="review.refresh"></button>
@@ -184,6 +185,8 @@
                its row in the history, with 集計から外す and the rest. -->
           <button id="review-in-history" type="button" data-i18n-title="review.inHistory.title" data-i18n="review.inHistory" hidden></button>
         </div>
+        <!-- How many of the route's trials are left out for having no recording (DESIGN.md「選択肢」). -->
+        <p id="review-unlisted" class="hint" hidden></p>
         <details class="help">
           <summary data-i18n="common.howTo"></summary>
           <p class="hint" data-i18n-html="review.help.1"></p>
@@ -191,7 +194,8 @@
           <p class="hint" data-i18n-html="review.help.3"></p>
         </details>
         <p id="review-error" class="error" hidden></p>
-        <p id="review-info" class="hint"></p>
+        <!-- Read out when a trial opens: the picker does not name one without a recording. -->
+        <p id="review-info" class="hint" role="status"></p>
         <ul id="review-nearby" class="hint" hidden></ul>
         <div id="review-videos" class="videos">
           <video id="review-video" controls preload="metadata" hidden></video>

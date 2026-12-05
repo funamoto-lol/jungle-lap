@@ -21,7 +21,7 @@ import {
 import { layoutVideos, refVideoOption } from "./refplayer";
 import { errorParts } from "./errors";
 import { format, language, t } from "./i18n";
-import { type ReviewRequest, lacksRecording, refreshRecorded } from "./ownvideo";
+import { type ReviewRequest, refreshRecorded } from "./ownvideo";
 
 // Reviewing a trial on its recording. Mirrors src-tauri/src/review.rs.
 type MarkKind = "attack_start" | "leave_start";
@@ -43,6 +43,7 @@ type TrialTime = { from_ms: number; to_ms: number | null; estimated: boolean; le
 type RecordingTimes = { id: string; started_at_ms: number; ended_at_ms: number };
 type ReviewView = {
   trial_id: number;
+  summary: TrialSummary;
   recording: { id: string; video_path: string; started_at_ms: number } | null;
   rows: ReviewRow[];
   loss: Loss | null;
@@ -213,6 +214,20 @@ function showNote(text: string | null) {
   $("review-note").hidden = !text;
 }
 
+// A trial without a recording is not in the picker, so the line under it
+// names the trial (with its route when not the header's) and is read out.
+function renderMissing(v: ReviewView) {
+  const trial = trialSummaryLabel(v.summary, { route: !!trials && v.summary.route_id !== trials.route_id });
+  setInfo(t("review.openNoRecording", { trial, dir: v.recordings_dir ?? t("review.noVideoFolder") }));
+}
+
+// `#review-info` is a live region: write it only when it changes, so a mark
+// or a reference change does not read it out again.
+function setInfo(text: string) {
+  const info = $("review-info");
+  if (info.textContent !== text) info.textContent = text;
+}
+
 function render(v: ReviewView) {
   view = v;
   const video = $<HTMLVideoElement>("review-video");
@@ -222,12 +237,12 @@ function render(v: ReviewView) {
       video.src = convertFileSrc(v.recording.video_path);
     }
     const started = format("dateTimeLong")(new Date(v.recording.started_at_ms), language().locale);
-    $("review-info").textContent = t("review.recording", { id: v.recording.id, started });
+    setInfo(t("review.recording", { id: v.recording.id, started }));
   } else {
     loadedVideo = null;
     video.removeAttribute("src");
     video.load();
-    $("review-info").textContent = t("review.notFound", { dir: v.recordings_dir ?? t("review.noVideoFolder") });
+    renderMissing(v);
   }
   const nearby = v.recording ? [] : nearbyText(v);
   $("review-nearby").innerHTML = nearby.map((line) => `<li>${escapeHtml(line)}</li>`).join("");
@@ -304,9 +319,17 @@ async function open(trialId: number, rescan = false, toStart = false) {
   }
 }
 
-// The header's route's trials, as the trial history narrows them, and the open
-// trial when they leave it out. Mirrors `ReviewTrials` in src-tauri/src/review.rs.
-type ReviewTrials = { route_id: string; trials: TrialSummary[]; open: TrialSummary | null };
+// The header's route's trials with a recording, as the trial history narrows
+// them, how many were left out for having none, and the open trial when the
+// list leaves it out. Mirrors `ReviewTrials` in src-tauri/src/review.rs.
+type ReviewTrials = {
+  route_id: string;
+  trials: TrialSummary[];
+  unrecorded: number;
+  open: TrialSummary | null;
+  // Whether the asked open trial still exists, listed or not.
+  open_exists: boolean;
+};
 
 let trialsAsked = 0;
 // The last list read, written again when the recordings or the language change.
@@ -315,11 +338,9 @@ let trialsHtml = "";
 
 const listedTrials = (list: ReviewTrials) => [...list.trials, ...(list.open ? [list.open] : [])];
 
-// One line of the picker: the route only where the list is not of one route,
-// and "録画なし" as in the trial history.
+// One line of the picker: the route only where the list is not of one route.
 function option(trial: TrialSummary, route: boolean): string {
-  const label = trialSummaryLabel(trial, { route }) + (lacksRecording(trial.id) ? t("sep.item") + t("trial.noRecording") : "");
-  return `<option value="${trial.id}">${escapeHtml(label)}</option>`;
+  return `<option value="${trial.id}">${escapeHtml(trialSummaryLabel(trial, { route }))}</option>`;
 }
 
 /** Writes the picker from `trials`, leaving it alone when nothing changed (an open picker stays open). */
@@ -340,20 +361,33 @@ function renderTrials() {
     select.value = listed.some((trial) => String(trial.id) === selected) ? selected : "";
   }
   $("review-trial-field").hidden = !listed.length;
-  // No trial on the route, even with another route's trial open.
-  $("review-empty").hidden = list.trials.length > 0;
+  // No trial to review on the route, even with another route's trial open:
+  // none yet, or none of them recorded.
+  const empty = $("review-empty");
+  empty.hidden = list.trials.length > 0;
+  empty.textContent = t(list.unrecorded ? "review.empty.noRecording" : "review.empty");
+  // With some listed, say that the others were left out (DESIGN.md「選択肢」).
+  const unlisted = $("review-unlisted");
+  unlisted.hidden = !(list.trials.length > 0 && list.unrecorded > 0);
+  unlisted.textContent = unlisted.hidden ? "" : t("review.unlisted", { count: list.unrecorded });
+  // The route name in the open trial's line follows the header's route.
+  if (view && !view.recording) renderMissing(view);
 }
 
 /**
- * Lists the trials to review: the header's route's, plus `open` (the trial
- * shown, by default) when it is on another route or older than the list.
- * Returns the ids listed, or null when they could not be read.
+ * Lists the trials to review: the header's route's with a recording, plus
+ * `open` (the trial shown, by default) when it is on another route or older
+ * than the list and has one. A trial without one opened from the trend is
+ * shown but not listed (the picker reads "試行を選ぶ"). Returns the ids listed
+ * and `open` when it still exists, or null when they could not be read.
  */
-async function loadTrials(open = view?.trial_id): Promise<Set<number> | null> {
+async function loadTrials(open = view?.trial_id, rescan = false): Promise<Set<number> | null> {
   const asked = ++trialsAsked;
   try {
-    const list = await invoke<ReviewTrials>("review_trials", { open: open ?? null });
+    const list = await invoke<ReviewTrials>("review_trials", { open: open ?? null, rescan });
     const ids = new Set(listedTrials(list).map((trial) => trial.id));
+    // The open trial without a recording is not listed but is still there.
+    if (open !== undefined && list.open_exists) ids.add(open);
     // A later call (a route switch while another loads) writes the list.
     if (asked !== trialsAsked) return ids;
     trials = list;
@@ -418,8 +452,11 @@ function seek(seconds: number) {
  */
 async function openFromHistory({ trialId, at }: ReviewRequest) {
   const select = $<HTMLSelectElement>("review-trial");
-  if (![...select.options].some((o) => o.value === String(trialId))) await loadTrials(trialId);
-  select.value = String(trialId);
+  const listed = () => [...select.options].some((o) => o.value === String(trialId));
+  if (!listed()) await loadTrials(trialId);
+  // A trial without a recording is not listed: the picker reads "試行を選ぶ"
+  // rather than going blank.
+  select.value = listed() ? String(trialId) : "";
   $("review").scrollIntoView({ behavior: "smooth", block: "start" });
   await open(trialId, false, at === undefined);
   const row = at && view?.recording && view.trial_id === trialId ? view.rows[at.row] : undefined;
@@ -454,8 +491,8 @@ window.addEventListener("DOMContentLoaded", () => {
   void loadTrials();
   window.addEventListener("review-trial", (e) => void openFromHistory((e as CustomEvent<ReviewRequest>).detail));
   void listen<SnapshotPart>("snapshot", (e) => onSnapshot(e.payload));
-  // Which trials have a recording was read again (src/ownvideo.ts): "録画なし" follows.
-  window.addEventListener("recorded-trials", renderTrials);
+  // Which trials have a recording was read again (src/ownvideo.ts): the list follows.
+  window.addEventListener("recorded-trials", () => void loadTrials());
   // A trial was deleted or moved from the trial history (src/trialedit.ts),
   // or a route was deleted with its trials (src/routeedit.ts: no `trialId`).
   window.addEventListener("trials-changed", async (e) => {
@@ -487,9 +524,10 @@ window.addEventListener("DOMContentLoaded", () => {
     showError(null);
   });
   $("review-refresh").addEventListener("click", async () => {
-    await loadTrials();
-    if (view) await open(view.trial_id, true);
-    await refreshRecorded(view === null);
+    // Reads the recordings again once; the rest use what it read.
+    await loadTrials(view?.trial_id, true);
+    if (view) await open(view.trial_id);
+    await refreshRecorded();
   });
   $("review-trial").addEventListener("change", (e) => {
     const id = (e.target as HTMLSelectElement).value;
