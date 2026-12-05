@@ -311,14 +311,30 @@ export function includeSwitch(id: number, excluded: boolean, label: { text?: str
 }
 
 /**
+ * Where picking a trial on the trend opens it (src/main.ts `gotoTrial`): a
+ * trial of the header's route in the trial history, any other in the
+ * recording review. One in the history without a recording is also named in
+ * the review, which says it has none (0.3.0's promise, Kiba's check of
+ * 62e5c80), but only when the review has no recording open: one being
+ * watched is not closed out of sight (review of #27).
+ */
+export type TrendOpen = "history" | "review" | "both";
+
+export function trendOpen(inHistory: boolean, lacksRecording: boolean, reviewingRecording: boolean): TrendOpen {
+  if (!inHistory) return "review";
+  return lacksRecording && !reviewingRecording ? "both" : "history";
+}
+
+/**
  * Every trial on the trend, newest first, with its clear and segments. The
- * number opens the trial; the switch next to it leaves it out of the trend
- * and the stats.
+ * number opens the trial in the section `where` says (whether the review also
+ * names one without a recording depends on what it shows, so the title does
+ * not promise it); the switch next to it leaves it out of the trend and the stats.
  */
 export function trialTable(
   trend: Trend,
   routeCamps: Camp[],
-  reviewable: (id: number) => boolean,
+  where: (id: number) => "history" | "review",
   open: boolean,
 ): string {
   if (trend.trials.length === 0) return "";
@@ -330,9 +346,9 @@ export function trialTable(
         trial.id === trend.best_id ? `<span class="trend-badge">${t("trend.best")}</span>` : "",
         trial.id === trend.latest_id ? `<span class="trend-badge">${t("trend.latest")}</span>` : "",
       ].join("");
-      const where = t(reviewable(trial.id) ? "trend.where.history" : "trend.where.review");
+      const title = t("trend.open.title", { where: t(`trend.where.${where(trial.id)}`) });
       return `<tr data-trend-row="${trial.id}"${trial.excluded ? ` class="excluded"` : ""}>
-        <td class="camp"><button type="button" class="link trial-no" data-goto="${trial.id}" title="${escape(t("trend.open.title", { where }))}">#${trial.number}</button>${marks}</td>
+        <td class="camp"><button type="button" class="link trial-no" data-goto="${trial.id}" title="${escape(title)}">#${trial.number}</button>${marks}</td>
         <td class="include-cell">${includeSwitch(trial.id, trial.excluded, { aria: t("trend.include.aria", { number: trial.number }) })}</td>
         <td class="text">${trialDate(trial.started_at_ms)}</td>
         <td class="text">${escape(trial.champion ?? "")}</td>

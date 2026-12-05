@@ -12,6 +12,7 @@ import {
   segmentTable,
   trendChart,
   trendNote,
+  trendOpen,
   trendTiles,
   trialDate,
   trialTable,
@@ -228,7 +229,7 @@ test("the next line names the segment furthest behind the reference", () => {
 
 test("the trial table puts the open button and the include switch on the left", () => {
   const t = trend({ trials: [trial(1, 130, { started_at_ms: 1 }), trial(2, 175, { excluded: true })], best_id: 1, latest_id: 1 });
-  const html = trialTable(t, [...camps], () => false, true);
+  const html = trialTable(t, [...camps], () => "review", true);
   assert.ok(html.indexOf('data-trend-row="2"') < html.indexOf('data-trend-row="1"'));
   assert.match(html, /<tr data-trend-row="2" class="excluded">/);
   assert.match(html, /集計外/);
@@ -241,6 +242,29 @@ test("the trial table puts the open button and the include switch on the left", 
   assert.match(html, /<details class="trend-trials" open>/);
   assert.match(html, /「録画で見直す」でこの試行を開く/);
   assert.doesNotMatch(html, /集計から外す|開く<\/button>/);
+});
+
+// Kiba's check of 0.3.0: a trial of the header's route without a recording,
+// opened from the trend, went to the trial history only and the review said nothing.
+test("the trend opens a trial without a recording in the history and names it in the review", () => {
+  assert.equal(trendOpen(true, false, false), "history");
+  assert.equal(trendOpen(true, true, false), "both");
+  assert.equal(trendOpen(false, true, false), "review");
+  assert.equal(trendOpen(false, false, false), "review");
+});
+
+// Review of #27: naming it there would close the recording being watched, out of sight.
+test("the trend leaves the review alone while it shows a recording", () => {
+  assert.equal(trendOpen(true, true, true), "history");
+  assert.equal(trendOpen(true, false, true), "history");
+  assert.equal(trendOpen(false, true, true), "review");
+});
+
+test("the trend table's title names only the section the trial opens in", () => {
+  const t = trend({ trials: [trial(1, 130), trial(2, 150)], best_id: 1, latest_id: 2 });
+  const html = trialTable(t, [...camps], (id) => (id === 1 ? "history" : "review"), false);
+  assert.match(html, /data-goto="1" title="「これまでの試行」でこの試行を開く"/);
+  assert.match(html, /data-goto="2" title="「録画で見直す」でこの試行を開く"/);
 });
 
 test("the include switch is a labelled checkbox", () => {

@@ -802,6 +802,16 @@ fn diagnostics_summary(app: Shared) -> Result<DiagnosticsSummary, Msg> {
     })
 }
 
+/// The diagnostics zip's suggested name, stamped in the window's local time
+/// like the clock the user reads (the day files inside stay in UTC).
+fn diagnostics_file_name(now_ms: u64, utc_offset_minutes: i32) -> String {
+    let local = now_ms as i64 + i64::from(utc_offset_minutes) * 60_000;
+    format!(
+        "jungle-lap-diagnostics-{}.zip",
+        capture::recording_id(local.max(0) as u64)
+    )
+}
+
 /// Asks where to save, then writes the diagnostics zip there
 /// (`diag::export`). Returns the file's name (not the folder, which holds
 /// the Windows user name and ends up in screenshots), or `None` when the
@@ -810,18 +820,23 @@ fn diagnostics_summary(app: Shared) -> Result<DiagnosticsSummary, Msg> {
 async fn export_diagnostics(handle: AppHandle, window: WindowInfo) -> Result<Option<String>, Msg> {
     use tauri_plugin_dialog::DialogExt;
     let now = now_ms();
+    let name = diagnostics_file_name(now, window.utc_offset_minutes);
     let (about, files) = {
         let state = handle.state::<Mutex<App>>();
         let app = state.lock().map_err(Msg::internal)?;
         (app.about(&window, now), app.log.recent(now))
     };
-    let name = format!("jungle-lap-diagnostics-{}.zip", capture::recording_id(now));
+    // Downloads, not the dialog's default Documents: on many Windows PCs
+    // Documents is synced to OneDrive, which would upload the zip.
+    let downloads = handle.path().download_dir().ok();
     let dialog = handle.clone();
     let picked = tauri::async_runtime::spawn_blocking(move || {
-        dialog
-            .dialog()
-            .file()
-            .set_file_name(name)
+        let file = dialog.dialog().file();
+        let file = match downloads {
+            Some(dir) => file.set_directory(dir),
+            None => file,
+        };
+        file.set_file_name(name)
             .add_filter("ZIP", &["zip"])
             .blocking_save_file()
     })
@@ -1328,6 +1343,24 @@ mod tests {
     use super::*;
     use live::Reading;
     use tracker::Sample;
+
+    /// Kiba's export at 00:39 in Japan was named 20261205-153959-670 (UTC).
+    #[test]
+    fn the_diagnostics_zip_is_named_in_local_time() {
+        let now = 1_796_485_199_670; // 2026-12-05T15:39:59.670Z
+        assert_eq!(
+            diagnostics_file_name(now, 0),
+            "jungle-lap-diagnostics-20261205-153959-670.zip"
+        );
+        assert_eq!(
+            diagnostics_file_name(now, 9 * 60),
+            "jungle-lap-diagnostics-20261206-003959-670.zip"
+        );
+        assert_eq!(
+            diagnostics_file_name(now, -5 * 60),
+            "jungle-lap-diagnostics-20261205-103959-670.zip"
+        );
+    }
 
     fn app(name: &str) -> App {
         let dir = std::env::temp_dir().join(format!("jungle-clear-{name}-{}", std::process::id()));

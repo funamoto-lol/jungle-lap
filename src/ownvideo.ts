@@ -7,8 +7,12 @@ import type { OwnMoment } from "./splits.ts";
 // A click opens the trial in the recording review (src/review.ts) and plays
 // that moment.
 
-/** What a click on an own time outside the review asks the review to open. */
-export type ReviewRequest = { trialId: number; at?: { row: number; moment: OwnMoment } };
+/**
+ * What a click outside the review asks the review to open. `scroll: false`
+ * opens it where it is: the trend names a trial without a recording there
+ * while the trial history shows its row.
+ */
+export type ReviewRequest = { trialId: number; at?: { row: number; moment: OwnMoment }; scroll?: boolean };
 
 let recorded = new Set<number>();
 /** Whether `recorded` has been read at least once. */
@@ -31,6 +35,22 @@ export async function refreshRecorded(rescan = false) {
 /** Whether finished trial `trialId` surely has no recording: false until the list is read. */
 export function lacksRecording(trialId: number): boolean {
   return known && !recorded.has(trialId);
+}
+
+/** Whether the recording review has a recording open (src/review.ts sets it). */
+let reviewing = false;
+
+export function setReviewingRecording(open: boolean) {
+  reviewing = open;
+}
+
+/**
+ * Whether the review shows a recording now. The trend names a trial without
+ * one in the review only when it does not, so a recording being watched is
+ * not closed out of sight (review of #27).
+ */
+export function reviewingRecording(): boolean {
+  return reviewing;
 }
 
 /** The split table's `ownVideo` for trial `trialId`, or undefined when it has no recording. */

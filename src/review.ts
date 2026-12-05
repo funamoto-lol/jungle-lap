@@ -21,7 +21,7 @@ import {
 import { layoutVideos, refVideoOption } from "./refplayer";
 import { errorParts } from "./errors";
 import { format, language, t } from "./i18n";
-import { type ReviewRequest, refreshRecorded } from "./ownvideo";
+import { type ReviewRequest, refreshRecorded, setReviewingRecording } from "./ownvideo";
 
 // Reviewing a trial on its recording. Mirrors src-tauri/src/review.rs.
 type MarkKind = "attack_start" | "leave_start";
@@ -221,15 +221,28 @@ function renderMissing(v: ReviewView) {
   setInfo(t("review.openNoRecording", { trial, dir: v.recordings_dir ?? t("review.noVideoFolder") }));
 }
 
+// While true, `#review-info` is written without being read out: the trend
+// opened a trial here while the focus stays on its row in the trial history,
+// which already says it has no recording (review of #27).
+let quietInfo = false;
+
 // `#review-info` is a live region: write it only when it changes, so a mark
 // or a reference change does not read it out again.
 function setInfo(text: string) {
   const info = $("review-info");
-  if (info.textContent !== text) info.textContent = text;
+  if (info.textContent === text) return;
+  if (!quietInfo) {
+    info.textContent = text;
+    return;
+  }
+  info.removeAttribute("role");
+  info.textContent = text;
+  requestAnimationFrame(() => info.setAttribute("role", "status"));
 }
 
 function render(v: ReviewView) {
   view = v;
+  setReviewingRecording(!!v.recording);
   const video = $<HTMLVideoElement>("review-video");
   if (v.recording) {
     if (loadedVideo !== v.recording.video_path) {
@@ -377,8 +390,8 @@ function renderTrials() {
 /**
  * Lists the trials to review: the header's route's with a recording, plus
  * `open` (the trial shown, by default) when it is on another route or older
- * than the list and has one. A trial without one opened from the trend is
- * shown but not listed (the picker reads "試行を選ぶ"). Returns the ids listed
+ * than the list and has one. A trial without one opened from the trend, of
+ * any route, is shown but not listed (the picker reads "試行を選ぶ"). Returns the ids listed
  * and `open` when it still exists, or null when they could not be read.
  */
 async function loadTrials(open = view?.trial_id, rescan = false): Promise<Set<number> | null> {
@@ -447,18 +460,23 @@ function seek(seconds: number) {
 
 /**
  * Opens a trial from elsewhere in the window: the trial history's "録画で見る"
- * (stopped before the trial's start), or an own time in a split table (played
- * from a little before it).
+ * (stopped before the trial's start), an own time in a split table (played
+ * from a little before it), or the trend (src/main.ts `gotoTrial`).
  */
-async function openFromHistory({ trialId, at }: ReviewRequest) {
+async function openFromHistory({ trialId, at, scroll = true }: ReviewRequest) {
   const select = $<HTMLSelectElement>("review-trial");
   const listed = () => [...select.options].some((o) => o.value === String(trialId));
   if (!listed()) await loadTrials(trialId);
   // A trial without a recording is not listed: the picker reads "試行を選ぶ"
   // rather than going blank.
   select.value = listed() ? String(trialId) : "";
-  $("review").scrollIntoView({ behavior: "smooth", block: "start" });
-  await open(trialId, false, at === undefined);
+  if (scroll) $("review").scrollIntoView({ behavior: "smooth", block: "start" });
+  quietInfo = !scroll;
+  try {
+    await open(trialId, false, at === undefined);
+  } finally {
+    quietInfo = false;
+  }
   const row = at && view?.recording && view.trial_id === trialId ? view.rows[at.row] : undefined;
   const seconds = row && at ? ownSeek(row, at.moment) : null;
   if (seconds !== null) seek(seconds);
@@ -505,6 +523,7 @@ window.addEventListener("DOMContentLoaded", () => {
       return;
     }
     view = null;
+    setReviewingRecording(false);
     loadedVideo = null;
     const video = $<HTMLVideoElement>("review-video");
     video.removeAttribute("src");
