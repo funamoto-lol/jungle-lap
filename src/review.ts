@@ -377,8 +377,8 @@ function renderTrials() {
 /**
  * Lists the trials to review: the header's route's with a recording, plus
  * `open` (the trial shown, by default) when it is on another route or older
- * than the list and has one. A trial without one opened from the trend is
- * shown but not listed (the picker reads "試行を選ぶ"). Returns the ids listed
+ * than the list and has one. A trial without one opened from the trend, of
+ * any route, is shown but not listed (the picker reads "試行を選ぶ"). Returns the ids listed
  * and `open` when it still exists, or null when they could not be read.
  */
 async function loadTrials(open = view?.trial_id, rescan = false): Promise<Set<number> | null> {
@@ -447,17 +447,17 @@ function seek(seconds: number) {
 
 /**
  * Opens a trial from elsewhere in the window: the trial history's "録画で見る"
- * (stopped before the trial's start), or an own time in a split table (played
- * from a little before it).
+ * (stopped before the trial's start), an own time in a split table (played
+ * from a little before it), or the trend (src/main.ts `gotoTrial`).
  */
-async function openFromHistory({ trialId, at }: ReviewRequest) {
+async function openFromHistory({ trialId, at, scroll = true }: ReviewRequest) {
   const select = $<HTMLSelectElement>("review-trial");
   const listed = () => [...select.options].some((o) => o.value === String(trialId));
   if (!listed()) await loadTrials(trialId);
   // A trial without a recording is not listed: the picker reads "試行を選ぶ"
   // rather than going blank.
   select.value = listed() ? String(trialId) : "";
-  $("review").scrollIntoView({ behavior: "smooth", block: "start" });
+  if (scroll) $("review").scrollIntoView({ behavior: "smooth", block: "start" });
   await open(trialId, false, at === undefined);
   const row = at && view?.recording && view.trial_id === trialId ? view.rows[at.row] : undefined;
   const seconds = row && at ? ownSeek(row, at.moment) : null;

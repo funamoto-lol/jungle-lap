@@ -54,6 +54,7 @@ import {
   segmentTable,
   trendChart,
   trendNote,
+  trendOpen,
   trendTiles,
   trialTable,
 } from "./trend";
@@ -477,13 +478,13 @@ function renderTrend(s: Snapshot) {
   // second, so the HTML is replaced only when it changes.
   const width = Math.max(body.clientWidth, 280);
   // Shown or not yet: picking it shows more of the history (gotoTrial).
-  const inHistory = (id: number) => s.history_ids.includes(id);
+  const where = (id: number) => trendOpen(s.history_ids.includes(id), lacksRecording(id));
   const html =
     trend.trials.length === 0
       ? `<p class="hint">${t(filter.champion === "all" ? "trend.empty" : "trend.emptyChampion")}</p>`
       : `${trendTiles(trend)}${trendNote(trend, filter.n)}<div class="trend-chart-box">${trendChart(trend, width)}</div>${
           trend.counted ? `<p class="legend">${t("trend.chart.legend")}</p>` : ""
-        }${segmentTable(trend, camps)}${trialTable(trend, camps, inHistory, trendTrialsOpen)}`;
+        }${segmentTable(trend, camps)}${trialTable(trend, camps, where, trendTrialsOpen)}`;
   if (body.dataset.key !== html) {
     body.innerHTML = html;
     body.dataset.key = html;
@@ -561,16 +562,19 @@ function openEntry(id: number): boolean {
 }
 
 /**
- * Opens a trial picked on the trend (or "これまでの試行で開く" in the review):
- * in the trial history when it is one of
- * the route's (showing more of them when it is older than those shown), else
- * in the recording review.
+ * Opens a trial picked on the trend (or "これまでの試行で開く" in the review)
+ * where `trendOpen` says: in the trial history when it is one of the route's
+ * (showing more of them when it is older than those shown), else in the
+ * recording review. From the trend, one in the history without a recording
+ * is also named in the review, which stays where it is on the page.
  */
-async function gotoTrial(id: number) {
-  if (openEntry(id)) return;
+async function gotoTrial(id: number, fromTrend = false) {
   const index = latest?.history_ids.indexOf(id) ?? -1;
-  if (index >= 0 && (await call("set_history_len", { len: lengthToShow(index) })) && openEntry(id)) return;
-  window.dispatchEvent(new CustomEvent("review-trial", { detail: { trialId: id } satisfies ReviewRequest }));
+  const shown = openEntry(id) || (index >= 0 && (await call("set_history_len", { len: lengthToShow(index) })) && openEntry(id));
+  const where = trendOpen(shown, lacksRecording(id));
+  if (where === "history" || (where === "both" && !fromTrend)) return;
+  const request: ReviewRequest = where === "both" ? { trialId: id, scroll: false } : { trialId: id };
+  window.dispatchEvent(new CustomEvent("review-trial", { detail: request }));
 }
 
 /** The trial open in the recording review (src/review.ts says when it opens one). */
@@ -1107,13 +1111,13 @@ window.addEventListener("DOMContentLoaded", async () => {
   trendBody.addEventListener("click", (e) => {
     const target = (e.target as Element).closest<Element>("[data-trial], [data-goto]");
     const id = target?.getAttribute("data-goto") ?? target?.getAttribute("data-trial");
-    if (id) void gotoTrial(Number(id));
+    if (id) void gotoTrial(Number(id), true);
   });
   trendBody.addEventListener("keydown", (e) => {
     const point = (e.target as Element).closest<Element>("g[data-trial]");
     if (point && (e.key === "Enter" || e.key === " ")) {
       e.preventDefault();
-      void gotoTrial(Number(point.getAttribute("data-trial")));
+      void gotoTrial(Number(point.getAttribute("data-trial")), true);
     }
   });
   trendBody.addEventListener(

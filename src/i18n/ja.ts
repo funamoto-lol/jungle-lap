@@ -342,6 +342,7 @@ const messages = {
   "trend.legend.plain": "0.5 秒以下は誤差として灰色。",
   "trend.where.history": "「これまでの試行」",
   "trend.where.review": "「録画で見直す」",
+  "trend.where.both": "「これまでの試行」と「録画で見直す」",
   "trend.open.title": "{where}でこの試行を開く",
   "trend.include.aria": "#{number} を集計に入れる",
   "trend.trials.summary": "試行ごとのタイム（{count} 件）",

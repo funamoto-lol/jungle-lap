@@ -7,8 +7,12 @@ import type { OwnMoment } from "./splits.ts";
 // A click opens the trial in the recording review (src/review.ts) and plays
 // that moment.
 
-/** What a click on an own time outside the review asks the review to open. */
-export type ReviewRequest = { trialId: number; at?: { row: number; moment: OwnMoment } };
+/**
+ * What a click outside the review asks the review to open. `scroll: false`
+ * opens it where it is: the trend names a trial without a recording there
+ * while the trial history shows its row.
+ */
+export type ReviewRequest = { trialId: number; at?: { row: number; moment: OwnMoment }; scroll?: boolean };
 
 let recorded = new Set<number>();
 /** Whether `recorded` has been read at least once. */

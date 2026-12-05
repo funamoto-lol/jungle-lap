@@ -346,6 +346,7 @@ const messages: Record<Key, Message> = {
   "trend.legend.plain": "0.5s or less is gray as noise.",
   "trend.where.history": "Past runs",
   "trend.where.review": "Review recording",
+  "trend.where.both": "Past runs and Review recording",
   "trend.open.title": "Open this run in {where}",
   "trend.include.aria": "Count #{number} in stats",
   "trend.trials.summary": "Time per run ({count})",
