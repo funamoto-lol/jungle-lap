@@ -126,6 +126,10 @@
       <span id="error-text" class="error-text"></span>
       <button id="error-close" type="button" class="link error-close" data-i18n="common.close"></button>
     </div>
+    <!-- Not the band above: a command that succeeds hides that one (src/carryover.ts). -->
+    <div id="carry-over" class="error error-band" role="alert" hidden>
+      <span class="error-text"></span><button type="button" class="link error-close" data-i18n="common.close"></button>
+    </div>
     <p id="mode-notice" class="mode-notice" hidden></p>
     <!-- The page in three parts (DESIGN.md「節の並び」), after the bands so
          they stay next to the header. Not sticky: the start of 振り返る and

@@ -363,7 +363,8 @@ const messages = {
   "review.empty.noRecording":
     "このルートの試行には録画がない。ヘッダーの「記録」と「録画」に印を付けたまま練習ツールでフルクリアすると（Windows のみ）、録画され、ここで見直せる。",
   "review.unlisted": "録画のない試行（{count} 件）は出さない。",
-  "review.openNoRecording": "試行 {trial} の録画が見つからない（探した場所: {dir}）",
+  "review.openNoRecording": "試行 {trial} の録画が見つからない（探した場所: {place}）",
+  "review.inVideos": "ビデオフォルダの {folder}",
   "review.trial": "試行",
   "review.outside.route": "ほかのルートの試行",
   "review.outside.older": "一覧より古い試行",
