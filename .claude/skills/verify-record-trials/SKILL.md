@@ -41,11 +41,11 @@ description: "Jungle Lap の「記録」の約束（記録オフのあいだと�
 モデルの 1 歩は、`Mutex<App>` を取ってから離すまでの 1 回の呼び出しにあたる（poll の 1 回か、コマンドの 1 回）。
 ロックの外に処理を出す変更や、1 回の呼び出しを 2 回に分ける変更は、モデルの歩みの切り方そのものを変えるので、モデルを直してから検査する。
 
-最後にモデルがコードを表していると確かめたコミット（sync commit）は `22cd814d22a58bacbe1a19e8af1c1dc4bdb30e16`（F1 を直したコミット）である。
+最後にモデルがコードを表していると確かめたコミット（sync commit）は `47f733ea869f0d96816cea22d7eadb0455699178`（撃破のない試行をルートの選び直しで閉じないようにしたコミット）である。
 次のコマンドで、それ以降に上の表のファイルが変わったかを見る。
 
 ```sh
-git diff --stat 22cd814d22a58bacbe1a19e8af1c1dc4bdb30e16 -- src-tauri/src/lib.rs src-tauri/src/tracker.rs src-tauri/src/capture/mod.rs
+git diff --stat 47f733ea869f0d96816cea22d7eadb0455699178 -- src-tauri/src/lib.rs src-tauri/src/tracker.rs src-tauri/src/capture/mod.rs
 ```
 
 変わっていたら、表の関数の変更を読み、モデルの対応する部分と食い違っていないかを確かめる。
@@ -90,6 +90,15 @@ TLC の結果（反例や、規則が通ったときの状態の流れ）は、p
 付けたときに `App::last_game_time` があれば（その試合を見てから別のモードに移っていなければ、切断のあいだも）立つ。
 解くのは、tracker がリセットで試行を替えたとき、`gameTime` が前の poll より戻ったとき（別の試合）、別のモードを読んだとき、記録を外したときである。
 直す前の動きは、モデルの `Mutation = "forget_skip"` で再現でき、`--mutants` が F1 と同じ反例で落ちることを確かめる。
+
+## ルートの選び直しで試行を閉じない（2026-12-05）
+
+リセットのあと、最初の撃破の前にルートを選び直すと、`Tracker::set_route` が撃破のない試行を捨てて `prev` を忘れていた。
+そのため、次の poll から新しい試行が始まり、開始がリセットより遅れた（Kiba の 16:47 で 17.3 秒、16:40 で 46.4 秒）。
+いまの `set_route` は、実行中の試行に撃破も保留の金もなければ、閉じずにルートだけを替えて `prev` を残す。撃破があれば今までどおり閉じる。
+モデルの `ChooseRoute` も同じ 2 つの枝にした（`cur.kills = 0 /\ ~extra` なら `cur`・`hasPrev`・`savedWaiting` を変えない）。
+約束の 3 規則は開始の時刻を扱わないので、`expected.txt` は変わらない。
+開始の時刻は `src-tauri/src/lib.rs` の `choosing_a_route_after_the_reset_keeps_the_reset_as_the_start` が受け持つ。
 
 ## 範囲と前提
 
