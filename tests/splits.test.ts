@@ -16,6 +16,7 @@ import {
   splitTable,
   trialSummaryLabel,
 } from "../src/splits.ts";
+import { setLanguage } from "../src/i18n/index.ts";
 
 test("before a trial starts, the rows carry the selected reference's times", () => {
   const rows = routeRows(["blue", "gromp"], { kills: [79, 90.8], fight_starts: [56, null] });
@@ -143,6 +144,16 @@ test("an unsplit worst segment points at the side that lacks the fight start", (
   const ownHtml = splitTable(own, { loss: { index: 0, part: "segment", seconds: 2, segment_delta: 2 } });
   assert.match(ownHtml, /印 A を打つと分けられる/);
   assert.doesNotMatch(ownHtml, /「直す」で殴り始めを入れると/);
+  // One level of brackets: the reason follows the loss as its own sentence.
+  const text = (h: string) => h.replace(/<[^>]+>/g, "").match(/一番損した区間[^\n]*|Biggest loss[^\n]*/)![0];
+  assert.match(text(ownHtml), /^一番損した区間: 青バフ 区間で \+2\.0。移動\/戦闘は分けられない（自分の殴り始めがない。[^（）]*）/);
+  setLanguage("en");
+  try {
+    const en = splitTable(own, { loss: { index: 0, part: "segment", seconds: 2, segment_delta: 2 } });
+    assert.match(text(en), /^Biggest loss: Blue Buff split, \+2\.0\. Travel\/fight can't be split \(you have no engage time; [^()]*\)/);
+  } finally {
+    setLanguage("ja");
+  }
 });
 
 test("the worst-segment line writes deltas without a unit and camp names next to their particles", () => {

@@ -15,6 +15,7 @@ import {
   videoSecond,
 } from "../src/refvideo.ts";
 import { type SplitRow, splitTable } from "../src/splits.ts";
+import { setLanguage } from "../src/i18n/index.ts";
 
 const row: SplitRow = {
   camp: "gromp",
@@ -75,6 +76,15 @@ test("the anchor field names the moment to stop the video at", () => {
     anchorLabel(null, "blue", "青バフ", false),
     "最初のキャンプ（青バフ）が出現した場面（ゲーム内 0:55.0）が動画の",
   );
+  setLanguage("en");
+  try {
+    assert.equal(
+      anchorLabel(null, "blue", "Blue Buff"),
+      "The reference has no engage times, so sync to the spawn. The first camp (Blue Buff) spawns (in-game 0:55.0) at video time",
+    );
+  } finally {
+    setLanguage("ja");
+  }
 });
 
 test("a typed fight start reads the way the Rust side parses it", () => {

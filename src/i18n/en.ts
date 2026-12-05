@@ -145,7 +145,7 @@ const messages: Record<Key, Message> = {
   "next.leftEarly": "You left {from} early (overlap {overlap}). Check the path and the gap between arriving and engaging",
   "loss.none": "No split lost more than 0.5s to the reference",
   "loss.watchRef": "Watch in the reference video",
-  "loss.segment": "Biggest loss: {camp} split, {delta} ({why})",
+  "loss.segment": "Biggest loss: {camp} split, {delta}. {why}",
   "loss.line": "Biggest loss: {camp} {what} (split {segment})",
   "loss.both": "travel and fight, {delta} each",
   "loss.part": "{part} {delta}",
@@ -191,7 +191,7 @@ const messages: Record<Key, Message> = {
   "col.refStart.title": "When the reference engaged this camp (from the run start). mark / hit / typed is the source",
   "col.startDelta.title": "How far behind the reference's engage you were when you engaged (or took damage, without a mark) (+ is behind)",
   "col.ownLeave.title": "When you left this camp for the next, from the mark (D). The reference has none",
-  "col.segmentDelta": "Split +/-",
+  "col.segmentDelta": "Split Δ",
   "col.segmentDelta.title": "How much the delta grew in this split (+ means you fell further behind). Travel + fight = split",
   "col.travelDelta": "Travel Δ",
   "col.travelDelta.title": "How much longer your travel was than the reference's. ? means the engage sources differ",
@@ -422,7 +422,7 @@ const messages: Record<Key, Message> = {
   "reference.anchor.placeholder": "e.g. 4:13",
   "reference.anchor.start": "The first camp{camp} is engaged (in-game {time}) at video time",
   "reference.anchor.spawn": "The first camp{camp} spawns (in-game {time}) at video time",
-  "reference.anchor.spawnNoStart": "The reference has no engage times, so: the first camp{camp} spawns (in-game {time}) at video time",
+  "reference.anchor.spawnNoStart": "The reference has no engage times, so sync to the spawn. The first camp{camp} spawns (in-game {time}) at video time",
   "reference.anchor.camp": " ({name})",
   "reference.save": "Save and select",
   "reference.overwrite": "Overwrite and select",
@@ -721,10 +721,10 @@ const messages: Record<Key, Message> = {
           The kill <strong>delta</strong> is how many seconds behind the reference you were when that camp died (+ is behind; red is slower, green faster). The last camp's delta is the whole run's (Total). Deltas of 0.5s or less are gray as noise.
         </p>
         <h4>Split it to find the cause</h4>
-        <p><b>Split +/-</b> is how much the delta grew in that camp's split. A split is travel plus fight, and camps with a <kbd>D</kbd> mark also show overlap and real travel.</p>
+        <p><b>Split Δ</b> is how much the delta grew in that camp's split. A split is travel plus fight, and camps with a <kbd>D</kbd> mark also show overlap and real travel.</p>
         <ul>
           <li><strong>Travel</strong>: from the last camp's kill (the spawn for the first) to engaging this camp.</li>
-          <li><strong>Fight</strong>: from the engage to the kill. Travel plus fight is the split, and the travel and fight deltas add up to the split +/-.</li>
+          <li><strong>Fight</strong>: from the engage to the kill. Travel plus fight is the split, and the travel and fight deltas add up to the split Δ.</li>
           <li><strong>Overlap</strong>: from the leave (mark <kbd>D</kbd>) to the kill: time already spent heading on before the camp died.</li>
           <li><strong>Real travel</strong>: from leaving the last camp to engaging this one.</li>
         </ul>

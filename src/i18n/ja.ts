@@ -145,7 +145,7 @@ const messages = {
   "next.leftEarly": "{from}は早めに離れている（重なり {overlap}）。道すじと、着いてから殴り始めるまでの間を見る",
   "loss.none": "お手本より 0.5 秒を超えて損した区間はない",
   "loss.watchRef": "お手本の動画で見る",
-  "loss.segment": "一番損した区間: {camp} 区間で {delta}（{why}）",
+  "loss.segment": "一番損した区間: {camp} 区間で {delta}。{why}",
   "loss.line": "一番損した区間: {camp} {what}（区間 {segment}）",
   "loss.both": "移動と戦闘で 各 {delta}",
   "loss.part": "{part}で {delta}",
