@@ -577,6 +577,39 @@ mod tests {
         assert_eq!(t.feed(s(200.25, 500.0, 1, 0)), None);
     }
 
+    /// Kiba, 2026-12-05 16:47 (v0.2.0): reset, buy, undo every purchase (gold
+    /// back to exactly 500 at level 1 with no CS, as no passive gold comes in
+    /// yet), buy again. The undo is taken for a reset, so the trial starts
+    /// 17.5 s late and the first hit and kill come before blue could spawn.
+    #[test]
+    fn undoing_every_purchase_after_a_reset_keeps_the_reset_as_the_start() {
+        let mut t = route_tracker(&blue_route());
+        let feed =
+            |t: &mut Tracker, from: f64, to: f64, gold: f64, level: u32, cs: u32, health: f64| {
+                let mut g = from;
+                while g <= to {
+                    t.feed(hp(s(g, gold, level, cs), health, 700.0));
+                    g += 0.25;
+                }
+            };
+        feed(&mut t, 640.0, 652.25, 900.0, 4, 24, 700.0); // after the last camp
+        feed(&mut t, 652.5, 652.75, 500.0, 1, 0, 700.0); // reset
+        feed(&mut t, 653.0, 669.75, 50.0, 1, 0, 700.0); // bought the jungle item
+        feed(&mut t, 670.0, 670.0, 500.0, 1, 0, 700.0); // undid it
+        feed(&mut t, 670.25, 708.25, 50.0, 1, 0, 700.0); // bought it again
+        feed(&mut t, 708.5, 729.25, 50.0, 1, 0, 650.0); // blue hits back, 56 s after the reset
+        feed(&mut t, 729.5, 735.0, 150.0, 2, 4, 650.0); // blue dies, 77 s after the reset
+        let trial = t.current().unwrap();
+        assert_eq!(trial.kills, vec![729.5]);
+        assert_eq!(
+            trial.started_at,
+            652.5,
+            "started at the undo: hit {:?} and kill {:?} after the start",
+            relative_hits(trial),
+            relative(trial)
+        );
+    }
+
     #[test]
     fn no_kill_before_its_camp_spawns() {
         use crate::model::Camp::{Blue, Gromp};
