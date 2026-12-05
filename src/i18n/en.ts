@@ -349,7 +349,7 @@ const messages: Record<Key, Message> = {
     one: "{count} run without a recording is not listed.",
     other: "{count} runs without a recording are not listed.",
   },
-  "review.openNoRecording": "Run {trial}: no recording found (looked in {dir})",
+  "review.openNoRecording": "No recording found for the run {trial} (looked in {dir})",
   "review.trial": "Run",
   "review.outside.route": "Other route",
   "review.outside.older": "Older than this list",
