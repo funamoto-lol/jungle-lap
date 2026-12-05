@@ -429,8 +429,11 @@ function seek(seconds: number) {
  */
 async function openFromHistory({ trialId, at }: ReviewRequest) {
   const select = $<HTMLSelectElement>("review-trial");
-  if (![...select.options].some((o) => o.value === String(trialId))) await loadTrials(trialId);
-  select.value = String(trialId);
+  const listed = () => [...select.options].some((o) => o.value === String(trialId));
+  if (!listed()) await loadTrials(trialId);
+  // A trial without a recording is not listed: the picker reads "試行を選ぶ"
+  // rather than going blank.
+  select.value = listed() ? String(trialId) : "";
   $("review").scrollIntoView({ behavior: "smooth", block: "start" });
   await open(trialId, false, at === undefined);
   const row = at && view?.recording && view.trial_id === trialId ? view.rows[at.row] : undefined;
