@@ -1,12 +1,12 @@
 # Jungle Lap
 
-[![CI](https://github.com/kumewata/jungle-lap/actions/workflows/ci.yml/badge.svg)](https://github.com/kumewata/jungle-lap/actions/workflows/ci.yml)
+[![CI](https://github.com/funamoto-lol/jungle-lap/actions/workflows/ci.yml/badge.svg)](https://github.com/funamoto-lol/jungle-lap/actions/workflows/ci.yml)
 
 [日本語](README.md) | English
 
 A Windows practice app for League of Legends junglers.
 It times your full clear camp by camp, compares each split with a reference, and shows whether you lost the time traveling or fighting.
-The page for players (screens, install, how to use it) is at <https://kumewata.github.io/jungle-lap/en/>.
+The page for players (screens, install, how to use it) is at <https://jungle-lap.funamoto.lol/en/>.
 
 It tracks runs only in Practice Tool (`gameData.gameMode` is `PRACTICETOOL` in the Live Client Data API).
 In ranked, normal and every other mode it records nothing (no screen recording either), and the header says **Not Practice Tool**.
@@ -48,7 +48,7 @@ Jungle Lap isn't endorsed by Riot Games and doesn't reflect the views or opinion
 
 Requirements: 64-bit Windows 10 (1903 or later) or Windows 11, and the League of Legends Practice Tool.
 
-1. Download [the latest installer](https://github.com/kumewata/jungle-lap/releases/latest/download/Jungle.Lap_x64-setup.exe) (`Jungle.Lap_x64-setup.exe`). Other versions are on [Releases](https://github.com/kumewata/jungle-lap/releases); `Jungle.Lap_<version>_x64-setup.exe` there is the same file with the version in its name.
+1. Download [the latest installer](https://funamoto.lol/jungle-lap/download) (`Jungle.Lap_x64-setup.exe`). Other versions are on [Releases](https://github.com/funamoto-lol/jungle-lap/releases); `Jungle.Lap_<version>_x64-setup.exe` there is the same file with the version in its name.
 2. Run the file. The installer is not signed, so Windows shows **Windows protected your PC** (Microsoft Defender SmartScreen).
 3. Click **More info**, then **Run anyway**.
 4. Follow the installer. It needs no administrator rights and installs for your user only.
@@ -71,7 +71,7 @@ Click **Guide** at the top of the window for a step-by-step practice guide. In s
 
 1. **Pick a route.** Use a built-in one (“Red start, 6 camps” or “Blue start, 6 camps”) or make your own with **Make a route** by clicking the camps in order.
 2. **Make a reference.** Enter the in-game time each camp died (e.g. `1:42`), enter them with keys while watching a YouTube clear (**Type while watching**), or turn one of your completed runs into a reference (**Use a run as the reference**).
-3. **Clear in Practice Tool.** Each kill fills the split table. A time reset ends the run, and it is kept under **Past runs**. If you choose another route after a camp is down, or the game connection drops mid-game, the run so far is kept and tracking resumes at the next time reset. The same goes when you open the app in the middle of a game. That way every saved run is timed from a reset (or the game start).
+3. **Clear in Practice Tool.** Each kill fills the split table. A time reset ends the run, and it is kept under **Past runs**, which starts with the latest few (the buttons under it bring up older runs). If you choose another route after a camp is down, or the game connection drops mid-game, the run so far is kept and tracking resumes at the next time reset. The same goes when you open the app in the middle of a game. That way every saved run is timed from a reset (or the game start).
 4. **Review the recording.** From the **Biggest loss** and **Next:** lines, open the moment in the app's own recording. Mark when you engage (`A`) and leave (`D`) a camp to split travel from fight exactly.
 5. **Watch your progress** with **Stats** and **Trend**: find the camps you lose time on and the ones that vary, practice them, and check whether your recent runs changed.
 

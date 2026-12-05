@@ -1,7 +1,9 @@
 name: Pages
 
-# Publishes the landing page in site/ to https://kumewata.github.io/jungle-lap/.
-# Needs Settings → Pages → Source set to "GitHub Actions".
+# Publishes the landing page in site/ to https://jungle-lap.funamoto.lol/.
+# Needs Settings → Pages → Source set to "GitHub Actions", and the custom
+# domain set under Settings → Pages → Custom domain. Publishing from Actions
+# needs no CNAME file in site/; GitHub ignores one if it is there.
 on:
   push:
     branches:

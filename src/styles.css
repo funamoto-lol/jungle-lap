@@ -1295,6 +1295,36 @@ button.link.trial-no {
   font-size: var(--text-md);
 }
 
+/* A trial opened from the trend lands clear of the sticky header (two rows
+   at 960 and below), its heading and focus ring in view. */
+#history > details,
+.history-pager button {
+  scroll-margin-top: 106px;
+}
+
+/* Under the history: how many are shown, and the buttons to show more or fewer. */
+.history-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.history-pager[hidden],
+.history-pager button[hidden] {
+  display: none;
+}
+
+.history-pager p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  font-family: var(--font-numeric);
+  font-variant-numeric: tabular-nums;
+}
+
 #history details.excluded > summary,
 .trend-table tr.excluded td {
   color: var(--text-muted);

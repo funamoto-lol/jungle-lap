@@ -27,6 +27,7 @@ import { anchorLabel, parseClock, videoClock } from "./refvideo";
 import { installCapture, relabelCapture, resetCapture } from "./captureui";
 import { installTrialEdit } from "./trialedit";
 import { installDiagnostics } from "./diagnostics";
+import { HISTORY_PAGE, historyPager, lengthToShow } from "./historypage";
 import { saveThenReset } from "./form";
 import { type BackendMessage, type Field, errorMessage, errorParts, messageText } from "./errors";
 import { setLanguage, t, translatePage } from "./i18n";
@@ -102,7 +103,10 @@ type Snapshot = {
   references: Reference[];
   reference_id: string | null;
   current: TrialView | null;
+  /** The latest of `history_ids`, as many as asked for (`set_history_len`). */
   history: TrialView[];
+  /** Every trial of the route but the running one, newest first. */
+  history_ids: number[];
   stats_filter: StatsFilter;
   stats: Stats;
   trend_filter: TrendFilter;
@@ -399,6 +403,8 @@ function render(s: Snapshot) {
     historyEl.innerHTML = historyHtml;
     historyEl.dataset.key = historyHtml;
   }
+  renderHistoryPager(s.history.length, s.history_ids.length);
+  renderReviewInHistory();
 
   renderStats(s);
   renderTrend(s);
@@ -470,7 +476,8 @@ function renderTrend(s: Snapshot) {
   // The chart is drawn at the section's width; a snapshot arrives 4 times a
   // second, so the HTML is replaced only when it changes.
   const width = Math.max(body.clientWidth, 280);
-  const inHistory = (id: number) => s.history.some((trial) => trial.id === id);
+  // Shown or not yet: picking it shows more of the history (gotoTrial).
+  const inHistory = (id: number) => s.history_ids.includes(id);
   const html =
     trend.trials.length === 0
       ? `<p class="hint">${t(filter.champion === "all" ? "trend.empty" : "trend.emptyChampion")}</p>`
@@ -498,18 +505,84 @@ function setTrendFilter(change: Partial<TrendFilter>) {
   if (latest) void call("set_trend_filter", { filter: { ...latest.trend_filter, ...change } });
 }
 
+/** Sets a button's words and shows it, or hides it for null. */
+function showButton(id: string, label: string | null) {
+  const button = $<HTMLButtonElement>(id);
+  button.hidden = label === null;
+  if (label !== null && button.textContent !== label) button.textContent = label;
+}
+
 /**
- * Opens a trial picked on the trend: in the trial history when it is listed
- * there, else in the recording review.
+ * The line under the history: how many of the route's trials are shown, and
+ * buttons for the next page, all of them and back to the first page. Only
+ * the words change, so a button keeps the focus. The line is not read out
+ * here: a run ending changes it during play (see `setHistoryLen`).
  */
-function gotoTrial(id: number) {
-  const entry = $("history").querySelector<HTMLDetailsElement>(`details[data-id="${id}"]`);
-  if (entry) {
-    entry.open = true;
-    entry.scrollIntoView({ behavior: "smooth", block: "start" });
-    return;
+function renderHistoryPager(shown: number, total: number) {
+  const pager = historyPager(shown, total);
+  $("history-pager").hidden = pager.text === null;
+  $("history-count").textContent = pager.text ?? "";
+  showButton("history-more", pager.more?.label ?? null);
+  $("history-more").dataset.len = String(pager.more?.len ?? "");
+  showButton("history-all", pager.all);
+  showButton("history-less", pager.less);
+}
+
+/**
+ * Shows `len` trials (`null`: all), asked by a button under the history, and
+ * says how many are shown now. Showing more moves the focus to the first
+ * one added, where reading goes on; showing fewer moves it to the next-page
+ * button, brought back into view as the list shrinks above it.
+ */
+async function setHistoryLen(len: number | null) {
+  const before = latest?.history.length ?? 0;
+  if (!(await call("set_history_len", { len }))) return;
+  const after = latest?.history.length ?? 0;
+  if (after > before) {
+    // The entries' own summaries, not those of the folds inside them.
+    $("history").querySelectorAll<HTMLElement>(":scope > details > summary")[before]?.focus();
+  } else {
+    const more = $("history-more");
+    more.focus({ preventScroll: true });
+    more.scrollIntoView({ block: "nearest" });
   }
+  $("history-said").textContent = $("history-count").textContent;
+}
+
+/** Opens a trial's entry in the history and brings it into view; false when it is not shown. */
+function openEntry(id: number): boolean {
+  const entry = $("history").querySelector<HTMLDetailsElement>(`details[data-id="${id}"]`);
+  if (!entry) return false;
+  entry.open = true;
+  entry.scrollIntoView({ behavior: "smooth", block: "start" });
+  // Keyboard reading goes on from the trial opened.
+  entry.querySelector("summary")?.focus({ preventScroll: true });
+  return true;
+}
+
+/**
+ * Opens a trial picked on the trend (or "これまでの試行で開く" in the review):
+ * in the trial history when it is one of
+ * the route's (showing more of them when it is older than those shown), else
+ * in the recording review.
+ */
+async function gotoTrial(id: number) {
+  if (openEntry(id)) return;
+  const index = latest?.history_ids.indexOf(id) ?? -1;
+  if (index >= 0 && (await call("set_history_len", { len: lengthToShow(index) })) && openEntry(id)) return;
   window.dispatchEvent(new CustomEvent("review-trial", { detail: { trialId: id } satisfies ReviewRequest }));
+}
+
+/** The trial open in the recording review (src/review.ts says when it opens one). */
+let reviewOpen: number | null = null;
+
+/**
+ * "これまでの試行で開く" in the review: for a trial of the header's route, so
+ * its row (集計から外す, ルートを変える, 消す) is a press away. The history
+ * grows to it only when pressed.
+ */
+function renderReviewInHistory() {
+  $("review-in-history").hidden = reviewOpen === null || !latest?.history_ids.includes(reviewOpen);
 }
 
 /**
@@ -900,6 +973,16 @@ window.addEventListener("DOMContentLoaded", async () => {
   // at the own time clicked in its table.
   const review = (detail: ReviewRequest) => window.dispatchEvent(new CustomEvent("review-trial", { detail }));
   $("history").addEventListener("change", onIncludeChange);
+  $("history-more").addEventListener("click", () => void setHistoryLen(Number($("history-more").dataset.len)));
+  $("history-all").addEventListener("click", () => void setHistoryLen(null));
+  $("history-less").addEventListener("click", () => void setHistoryLen(HISTORY_PAGE));
+  window.addEventListener("review-opened", (e) => {
+    reviewOpen = (e as CustomEvent<{ trialId: number }>).detail.trialId;
+    renderReviewInHistory();
+  });
+  $("review-in-history").addEventListener("click", () => {
+    if (reviewOpen !== null) void gotoTrial(reviewOpen);
+  });
   // The "…" menu of a history entry (800px and below): open it without
   // toggling the entry, and close it once one of its actions is chosen.
   // A press outside an open "…" menu only closes the menu: the click that
@@ -1024,13 +1107,13 @@ window.addEventListener("DOMContentLoaded", async () => {
   trendBody.addEventListener("click", (e) => {
     const target = (e.target as Element).closest<Element>("[data-trial], [data-goto]");
     const id = target?.getAttribute("data-goto") ?? target?.getAttribute("data-trial");
-    if (id) gotoTrial(Number(id));
+    if (id) void gotoTrial(Number(id));
   });
   trendBody.addEventListener("keydown", (e) => {
     const point = (e.target as Element).closest<Element>("g[data-trial]");
     if (point && (e.key === "Enter" || e.key === " ")) {
       e.preventDefault();
-      gotoTrial(Number(point.getAttribute("data-trial")));
+      void gotoTrial(Number(point.getAttribute("data-trial")));
     }
   });
   trendBody.addEventListener(

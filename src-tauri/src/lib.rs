@@ -38,7 +38,10 @@ const POLL_INTERVAL: Duration = Duration::from_millis(250);
 /// Consecutive failed polls before the game counts as gone: 2 s when the
 /// connection is refused, about 10 s when each request times out (`live`).
 const DISCONNECT_AFTER: u32 = 8;
-const HISTORY_LEN: usize = 20;
+/// Trials the history shows at first, and how many more each "もっと見る" adds
+/// (the window's to ask: `set_history_len`). Ten collapsed lines fit a
+/// 960×720 window with the section's heading, so the review below stays near.
+const HISTORY_PAGE: usize = 10;
 /// `gameTime` the first poll of a game may have and still be its start. A
 /// practice-tool reset does not move `gameTime` back, so a later first poll
 /// (the app opened mid-game) cannot tell whether a reset just happened.
@@ -73,6 +76,28 @@ struct App {
     /// The kind of the latest failed poll in the current run of failures.
     last_failure: Option<live::Failure>,
     log: diag::Log,
+    /// How many trials the history shows, asked by the window
+    /// (`set_history_len`). Not saved: every run starts at `HISTORY_PAGE`.
+    history_len: HistoryLen,
+}
+
+/// The history's length for one route: another route starts at
+/// `HISTORY_PAGE`, however it comes to be selected.
+#[derive(Default)]
+struct HistoryLen {
+    route_id: String,
+    /// `None` shows them all.
+    len: Option<usize>,
+}
+
+impl HistoryLen {
+    fn on(&self, route_id: &str) -> Option<usize> {
+        if self.route_id == route_id {
+            self.len
+        } else {
+            Some(HISTORY_PAGE)
+        }
+    }
 }
 
 #[derive(Serialize, PartialEq)]
@@ -128,7 +153,11 @@ struct Snapshot {
     references: Vec<Reference>,
     reference_id: Option<String>,
     current: Option<TrialView>,
+    /// The latest of `history_ids`, as many as the window asked for.
     history: Vec<TrialView>,
+    /// Every trial of the route but the running one, newest first: how many
+    /// there are, and where one picked on the trend sits.
+    history_ids: Vec<u64>,
     stats_filter: StatsFilter,
     /// The route's stats under `stats_filter`, against the selected reference.
     stats: Stats,
@@ -188,6 +217,7 @@ impl App {
             last_game_time: None,
             last_failure: None,
             log,
+            history_len: HistoryLen::default(),
         }
     }
 
@@ -524,15 +554,16 @@ impl App {
     fn snapshot(&self) -> Snapshot {
         let route = self.store.active_route();
         let current = self.tracked();
-        let history = self
+        let past: Vec<&Trial> = self
             .store
             .trials
             .iter()
             .rev()
             .filter(|t| t.route_id == route.id && Some(t.id) != current.map(|c| c.id))
-            .take(HISTORY_LEN)
-            .map(|t| self.view(t))
             .collect();
+        let len = self.history_len.on(&route.id).unwrap_or(past.len());
+        let history = past.iter().take(len).map(|t| self.view(t)).collect();
+        let history_ids = past.iter().map(|t| t.id).collect();
         let reference = self.store.active_reference(&route.id);
         let stats = route_stats(
             &route.id,
@@ -564,6 +595,7 @@ impl App {
             reference_id: reference.map(|r| r.id.clone()),
             current: current.map(|t| self.view(t)),
             history,
+            history_ids,
             stats_filter: self.store.settings.stats.clone(),
             stats,
             trend_filter: self.store.settings.trend.clone(),
@@ -577,6 +609,16 @@ impl App {
             recording: self.recorder.status(&self.store.settings.recording),
             language: self.store.settings.language.clone(),
         }
+    }
+
+    /// Shows the latest `len` trials of the selected route in the history
+    /// (`None`: all of them), at least `HISTORY_PAGE`, until another route is
+    /// selected. Kept for this run only.
+    fn set_history_len(&mut self, len: Option<usize>) {
+        self.history_len = HistoryLen {
+            route_id: self.store.active_route().id,
+            len: len.map(|n| n.max(HISTORY_PAGE)),
+        };
     }
 
     fn add_reference(&mut self, reference: Reference) {
@@ -599,6 +641,8 @@ impl App {
         let closed = self.tracker.set_route(route.id.clone(), route.spawns());
         self.note_tracker(ms);
         self.store.selected_route = Some(route.id);
+        // The history starts short again, on this route and on coming back.
+        self.history_len = HistoryLen::default();
         self.record(closed);
         // The trial had a kill (or gold gathered), so it was closed on the old
         // route: the next poll would start a trial mid-clear.
@@ -802,6 +846,16 @@ fn set_trend_filter(app: Shared, filter: TrendFilter) -> Result<Snapshot, Msg> {
         a.store.settings.trend = filter;
         a.save();
         Ok(())
+    })
+}
+
+/// Shows the latest `len` trials of the selected route in the history
+/// (see `App::set_history_len`).
+#[tauri::command]
+fn set_history_len(app: Shared, len: Option<usize>) -> Result<Snapshot, Msg> {
+    with_app(&app, |a| {
+        a.set_history_len(len);
+        Ok::<_, Msg>(())
     })
 }
 
@@ -1131,6 +1185,7 @@ pub fn run() {
             set_language,
             set_stats_filter,
             set_trend_filter,
+            set_history_len,
             set_trial_excluded,
             set_record_trials,
             set_recording,
@@ -1592,6 +1647,68 @@ mod tests {
             stats::ChampionFilter::Is("Talon".into())
         );
         assert_eq!(snapshot.trend_filter.n, 5);
+    }
+
+    #[test]
+    fn the_history_starts_short_and_shows_more_on_its_route_only() {
+        let mut app = app("history-len");
+        let blue = app.store.active_route().id;
+        let other = app
+            .store
+            .all_routes()
+            .into_iter()
+            .find(|r| r.id != blue)
+            .unwrap()
+            .id;
+        let trial = |id: u64, route: &str| Trial {
+            id,
+            route_id: route.into(),
+            started_at: 0.0,
+            started_at_ms: Some(id),
+            kills: vec![60.0],
+            hits: vec![None],
+            status: model::TrialStatus::Aborted,
+            marks: Vec::new(),
+            recording: None,
+            champion: None,
+            excluded: false,
+        };
+        // 25 on the selected route (ids 1..=25), 3 on another.
+        app.store.trials = (1..=25)
+            .map(|id| trial(id, &blue))
+            .chain((26..=28).map(|id| trial(id, &other)))
+            .collect();
+        let ids = |s: &Snapshot| s.history.iter().map(|t| t.trial.id).collect::<Vec<_>>();
+        let snapshot = app.snapshot();
+        assert_eq!(ids(&snapshot), (16..=25).rev().collect::<Vec<_>>());
+        assert_eq!(snapshot.history_ids, (1..=25).rev().collect::<Vec<_>>());
+
+        app.set_history_len(Some(20));
+        assert_eq!(app.snapshot().history.len(), 20);
+        // A new trial goes on top; the length asked for stays.
+        app.store.trials.push(trial(29, &blue));
+        let snapshot = app.snapshot();
+        assert_eq!(snapshot.history.len(), 20);
+        assert_eq!(snapshot.history[0].trial.id, 29);
+        app.set_history_len(None);
+        assert_eq!(app.snapshot().history.len(), 26);
+        // Never fewer than the first page.
+        app.set_history_len(Some(3));
+        assert_eq!(app.snapshot().history.len(), HISTORY_PAGE);
+
+        // Another route starts short, and so does this one on coming back.
+        app.set_history_len(None);
+        app.select_route(app.store.route(&other).unwrap());
+        assert_eq!(ids(&app.snapshot()), [28, 27, 26]);
+        app.select_route(app.store.route(&blue).unwrap());
+        assert_eq!(app.snapshot().history.len(), HISTORY_PAGE);
+        // However the route comes to change, the length asked for is its own.
+        app.set_history_len(None);
+        app.store.selected_route = Some(other);
+        assert_eq!(app.snapshot().history.len(), 3);
+        app.set_history_len(Some(20));
+        app.store.selected_route = Some(blue);
+        assert_eq!(app.snapshot().history.len(), HISTORY_PAGE);
     }
 
     #[test]

@@ -152,6 +152,17 @@
       <section>
         <h3 data-i18n="history.title"></h3>
         <div id="history"></div>
+        <!-- The latest few at first (src/historypage.ts). Outside #history, so
+             rebuilding the list keeps the focus on these buttons. The count
+             is read out only after one of them is pressed (#history-said),
+             not each time a run ends. -->
+        <div id="history-pager" class="history-pager" hidden>
+          <p id="history-count"></p>
+          <button id="history-more" type="button"></button>
+          <button id="history-all" type="button"></button>
+          <button id="history-less" type="button"></button>
+        </div>
+        <p id="history-said" class="visually-hidden" role="status"></p>
       </section>
 
       <!-- Right after the trial history: a run lands there, and its "録画で見る"
@@ -163,6 +174,9 @@
         <div class="actions">
           <label id="review-trial-field"><span data-i18n="review.trial"></span> <select id="review-trial"></select></label>
           <button id="review-refresh" type="button" data-i18n-title="review.refresh.title" data-i18n="review.refresh"></button>
+          <!-- Shown while a trial of the header's route is open (src/main.ts):
+               its row in the history, with 集計から外す and the rest. -->
+          <button id="review-in-history" type="button" data-i18n-title="review.inHistory.title" data-i18n="review.inHistory" hidden></button>
         </div>
         <details class="help">
           <summary data-i18n="common.howTo"></summary>
