@@ -36,6 +36,9 @@ zip = { version = "=9.9.0", default-features = false, features = ["deflate-flate
 # zip leaves flate2's backend to the app. On macOS another crate turns on
 # the default (miniz_oxide); on Windows nothing does, so name it here.
 flate2 = "1.1.11"
+# The OS data directory before the app is built (src/migrate.rs), the same
+# one Tauri's path resolver uses; Tauri already pulls in this version.
+dirs = "7.0.0"
 
 # Recording the game window (src/capture/win.rs). 0.62.2 is the version
 # Tauri already pulls in on Windows.

@@ -1235,27 +1235,39 @@ async fn poll(handle: AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Before the plugins start, so the window state is read from the data
+    // carried over. The data folder is named after the app, not the
+    // identifier (migrate.rs).
+    let base = dirs::data_dir().expect("no data directory for this user");
+    let (data_dir, copied) = migrate::data_dir(&base);
+    match copied {
+        Ok(Some(old)) => eprintln!("copied data from {}", old.display()),
+        Ok(None) => {}
+        Err(err) => eprintln!("could not copy old data to {} ({err})", data_dir.display()),
+    }
+    // The window state plugin writes into this folder but only creates the
+    // identifier's, so a first start that saves nothing else still keeps it.
+    if let Err(err) = std::fs::create_dir_all(&data_dir) {
+        eprintln!("could not create {} ({err})", data_dir.display());
+    }
+    let window_state = data_dir.join(".window-state.json");
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         // Saves the window as it was on closing; it is restored (and checked
-        // to fit a screen) in setup below, not as the plugin would.
+        // to fit a screen) in setup below, not as the plugin would. The
+        // plugin joins the name to the identifier's folder, which keeps an
+        // absolute path as it is.
         .plugin(
             tauri_plugin_window_state::Builder::default()
+                .with_filename(window_state.to_string_lossy())
                 .with_state_flags(placement::FLAGS)
                 .skip_initial_state("main")
                 .build(),
         )
-        .setup(|app| {
+        .setup(move |app| {
             if let Some(window) = app.get_webview_window("main") {
                 placement::place(&window)?;
-            }
-            let data_dir = app.path().app_data_dir()?;
-            // Data saved as Jungle Clear lives under the old identifier.
-            if let Some(old) = data_dir.parent().map(|p| p.join(migrate::OLD_IDENTIFIER))
-                && let Err(err) = migrate::copy_app_data(&old, &data_dir)
-            {
-                eprintln!("could not copy data from {} ({err})", old.display());
             }
             let path = data_dir.join("store.json");
             let recordings = review::recordings_dir(app.handle());
@@ -1536,7 +1548,7 @@ mod tests {
         }
         let route = Route {
             id: "custom-2".into(),
-            name: "Kumewata route".into(),
+            name: "Secret route".into(),
             camps: vec![Camp::Blue],
             builtin: false,
         };
@@ -1547,7 +1559,7 @@ mod tests {
             .flatten()
             .map(|e| std::fs::read_to_string(e.path()).unwrap())
             .collect::<String>();
-        for name in ["Talon", "Kumewata"] {
+        for name in ["Talon", "Secret"] {
             assert!(!text.contains(name), "{name} in {text}");
         }
         // The stats and the trend filtered by a champion (PR #20 review H1).
@@ -1564,7 +1576,7 @@ mod tests {
         assert_eq!(about["settings"]["stats"]["champion"], "one");
         assert_eq!(about["utc_offset_minutes"], 540);
         let about = about.to_string();
-        for name in ["Talon", "Kumewata"] {
+        for name in ["Talon", "Secret"] {
             assert!(!about.contains(name), "{name} in {about}");
         }
     }

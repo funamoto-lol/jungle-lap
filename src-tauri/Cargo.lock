@@ -2065,6 +2065,7 @@ dependencies = [
 name = "jungle-lap"
 version = "0.3.0"
 dependencies = [
+ "dirs",
  "flate2",
  "reqwest",
  "serde",

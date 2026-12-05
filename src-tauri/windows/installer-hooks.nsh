@@ -1,5 +1,6 @@
 ; Included at the top of Tauri's installer.nsi (bundle > windows > nsis >
-; installerHooks), after MUI2 and LogicLib and before the pages.
+; installerHooks), after MUI2, LogicLib and Tauri's utils.nsh and before the
+; pages.
 ;
 ; Up to 0.2.0 the bundle had no publisher, so Tauri used the identifier's
 ; second part, kumewata, and kept the install folder in
@@ -30,3 +31,42 @@ Function JungleLapCarryInstallFolder
   ${EndIf}
   Pop $0
 FunctionEnd
+
+; Up to 0.2.0 the identifier was dev.kumewata.junglelap, and the shortcuts
+; carry it as their AppUserModelID. Installing over 0.2.0 without
+; uninstalling it first, Tauri only points the existing shortcut at the new
+; exe and leaves the old ID on it. Set the current one (BUNDLEID) on our own
+; shortcuts. Macros expand here, inside Section Install, where Tauri's defines
+; and utils.nsh macros exist.
+!macro JungleLapStampShortcut shortcut
+  ${If} ${FileExists} "${shortcut}"
+    !insertmacro IsShortcutTarget "${shortcut}" "$INSTDIR\${MAINBINARYNAME}.exe"
+    Pop $0
+    ${If} $0 = 1
+      !insertmacro SetLnkAppUserModelId "${shortcut}"
+    ${EndIf}
+  ${EndIf}
+!macroend
+
+!macro NSIS_HOOK_POSTINSTALL
+  !insertmacro JungleLapStampShortcut "$SMPROGRAMS\${PRODUCTNAME}.lnk"
+  !insertmacro JungleLapStampShortcut "$DESKTOP\${PRODUCTNAME}.lnk"
+!macroend
+
+; "Delete the application data" removes $APPDATA\${BUNDLEID} and
+; $LOCALAPPDATA\${BUNDLEID} (the WebView2 data). The app keeps its data in
+; $APPDATA\Jungle Lap (src/migrate.rs), and 0.2.0 kept it, with its WebView2
+; data, under dev.kumewata.junglelap, which the app copies from and leaves.
+; Remove those and the old install-folder key too. Jungle Clear's folder
+; (dev.kumewata.jungleclear) belongs to that app and stays.
+!macro NSIS_HOOK_POSTUNINSTALL
+  ${If} $DeleteAppDataCheckboxState = 1
+  ${AndIf} $UpdateMode <> 1
+    SetShellVarContext current
+    RmDir /r "$APPDATA\Jungle Lap"
+    RmDir /r "$APPDATA\dev.kumewata.junglelap"
+    RmDir /r "$LOCALAPPDATA\dev.kumewata.junglelap"
+    DeleteRegKey HKCU "Software\kumewata\Jungle Lap"
+    DeleteRegKey /ifempty HKCU "Software\kumewata"
+  ${EndIf}
+!macroend
