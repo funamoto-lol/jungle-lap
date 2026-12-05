@@ -21,7 +21,7 @@ import {
 import { layoutVideos, refVideoOption } from "./refplayer";
 import { errorParts } from "./errors";
 import { format, language, t } from "./i18n";
-import { type ReviewRequest, refreshRecorded } from "./ownvideo";
+import { type ReviewRequest, refreshRecorded, setReviewingRecording } from "./ownvideo";
 
 // Reviewing a trial on its recording. Mirrors src-tauri/src/review.rs.
 type MarkKind = "attack_start" | "leave_start";
@@ -221,15 +221,28 @@ function renderMissing(v: ReviewView) {
   setInfo(t("review.openNoRecording", { trial, dir: v.recordings_dir ?? t("review.noVideoFolder") }));
 }
 
+// While true, `#review-info` is written without being read out: the trend
+// opened a trial here while the focus stays on its row in the trial history,
+// which already says it has no recording (review of #27).
+let quietInfo = false;
+
 // `#review-info` is a live region: write it only when it changes, so a mark
 // or a reference change does not read it out again.
 function setInfo(text: string) {
   const info = $("review-info");
-  if (info.textContent !== text) info.textContent = text;
+  if (info.textContent === text) return;
+  if (!quietInfo) {
+    info.textContent = text;
+    return;
+  }
+  info.removeAttribute("role");
+  info.textContent = text;
+  requestAnimationFrame(() => info.setAttribute("role", "status"));
 }
 
 function render(v: ReviewView) {
   view = v;
+  setReviewingRecording(!!v.recording);
   const video = $<HTMLVideoElement>("review-video");
   if (v.recording) {
     if (loadedVideo !== v.recording.video_path) {
@@ -458,7 +471,12 @@ async function openFromHistory({ trialId, at, scroll = true }: ReviewRequest) {
   // rather than going blank.
   select.value = listed() ? String(trialId) : "";
   if (scroll) $("review").scrollIntoView({ behavior: "smooth", block: "start" });
-  await open(trialId, false, at === undefined);
+  quietInfo = !scroll;
+  try {
+    await open(trialId, false, at === undefined);
+  } finally {
+    quietInfo = false;
+  }
   const row = at && view?.recording && view.trial_id === trialId ? view.rows[at.row] : undefined;
   const seconds = row && at ? ownSeek(row, at.moment) : null;
   if (seconds !== null) seek(seconds);
@@ -505,6 +523,7 @@ window.addEventListener("DOMContentLoaded", () => {
       return;
     }
     view = null;
+    setReviewingRecording(false);
     loadedVideo = null;
     const video = $<HTMLVideoElement>("review-video");
     video.removeAttribute("src");

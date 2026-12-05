@@ -37,6 +37,22 @@ export function lacksRecording(trialId: number): boolean {
   return known && !recorded.has(trialId);
 }
 
+/** Whether the recording review has a recording open (src/review.ts sets it). */
+let reviewing = false;
+
+export function setReviewingRecording(open: boolean) {
+  reviewing = open;
+}
+
+/**
+ * Whether the review shows a recording now. The trend names a trial without
+ * one in the review only when it does not, so a recording being watched is
+ * not closed out of sight (review of #27).
+ */
+export function reviewingRecording(): boolean {
+  return reviewing;
+}
+
 /** The split table's `ownVideo` for trial `trialId`, or undefined when it has no recording. */
 export function trialOwnVideo(trialId: number): ((row: unknown, index: number, moment: OwnMoment) => string) | undefined {
   if (!recorded.has(trialId)) return undefined;

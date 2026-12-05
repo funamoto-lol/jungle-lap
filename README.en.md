@@ -26,7 +26,7 @@ This README covers what players need. The developer notes (how detection works, 
 
 For a bug such as a run that started at the wrong time, a missed kill, or a run that should have been saved but wasn't:
 
-1. Click **Export diagnostics** at the very bottom of the page. It lists what goes into the zip and what doesn't; check it, click **Choose where to save**, and pick a place. It starts in Downloads (Documents is often synced to OneDrive), and the file name carries the date and time on your PC's clock.
+1. Click **Export diagnostics** at the very bottom of the page. It lists what goes into the zip and what doesn't; check it, click **Choose where to save**, and pick a place. The save dialog opens in Downloads (Documents is often synced to OneDrive), and the file name carries the date and time on your PC's clock.
 2. [Open an issue](https://github.com/funamoto-lol/jungle-lap/issues/new?template=bug_report.md). Say roughly when it happened, what you did (a reset, choosing a route again, turning tracking off and on, ...), what you expected and what happened.
 3. Attach the saved zip to the issue (drag it into the issue's text box).
 

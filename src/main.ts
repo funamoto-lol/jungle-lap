@@ -34,7 +34,14 @@ import { setLanguage, t, translatePage } from "./i18n";
 import { LANGUAGES, detectLanguage, findLanguage, resolveLanguage } from "./i18n/languages";
 import { deleteNote, referenceListHtml } from "./referenceedit";
 import { type Route, type RouteUse, installRouteEdit, routeListHtml, routeLocks } from "./routeedit";
-import { type ReviewRequest, lacksRecording, ownVideoRequest, refreshRecorded, trialOwnVideo } from "./ownvideo";
+import {
+  type ReviewRequest,
+  lacksRecording,
+  ownVideoRequest,
+  refreshRecorded,
+  reviewingRecording,
+  trialOwnVideo,
+} from "./ownvideo";
 import {
   type Stats,
   type StatsFilter,
@@ -478,7 +485,7 @@ function renderTrend(s: Snapshot) {
   // second, so the HTML is replaced only when it changes.
   const width = Math.max(body.clientWidth, 280);
   // Shown or not yet: picking it shows more of the history (gotoTrial).
-  const where = (id: number) => trendOpen(s.history_ids.includes(id), lacksRecording(id));
+  const where = (id: number) => (s.history_ids.includes(id) ? "history" : "review");
   const html =
     trend.trials.length === 0
       ? `<p class="hint">${t(filter.champion === "all" ? "trend.empty" : "trend.emptyChampion")}</p>`
@@ -566,12 +573,13 @@ function openEntry(id: number): boolean {
  * where `trendOpen` says: in the trial history when it is one of the route's
  * (showing more of them when it is older than those shown), else in the
  * recording review. From the trend, one in the history without a recording
- * is also named in the review, which stays where it is on the page.
+ * is also named in the review when it has no recording open, without
+ * scrolling there or reading it out.
  */
 async function gotoTrial(id: number, fromTrend = false) {
   const index = latest?.history_ids.indexOf(id) ?? -1;
   const shown = openEntry(id) || (index >= 0 && (await call("set_history_len", { len: lengthToShow(index) })) && openEntry(id));
-  const where = trendOpen(shown, lacksRecording(id));
+  const where = trendOpen(shown, lacksRecording(id), reviewingRecording());
   if (where === "history" || (where === "both" && !fromTrend)) return;
   const request: ReviewRequest = where === "both" ? { trialId: id, scroll: false } : { trialId: id };
   window.dispatchEvent(new CustomEvent("review-trial", { detail: request }));
