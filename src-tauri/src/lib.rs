@@ -1,5 +1,6 @@
 mod capture;
 mod compare;
+mod diag;
 mod live;
 mod migrate;
 mod model;
@@ -22,6 +23,7 @@ use tauri_plugin_opener::OpenerExt;
 
 use capture::{RecordStatus, Recorder, TimelineSample};
 use compare::{Breakdown, Loss, SplitRow, biggest_loss, breakdown, trial_rows};
+use diag::{DiscardCause, Entry, SkipCause};
 use model::{
     Camp, Field, FormError, Reference, Route, Trial, manual_sources, parse_champion,
     parse_reference_times, parse_reference_video, youtube_url_at, youtube_video_id,
@@ -29,7 +31,7 @@ use model::{
 use msg::Msg;
 use stats::{Stats, StatsFilter, local_day_start, route_stats};
 use store::{RouteUse, Store};
-use tracker::Tracker;
+use tracker::{EndCause, Tracker};
 use trend::{Trend, TrendFilter, route_trend};
 
 const POLL_INTERVAL: Duration = Duration::from_millis(250);
@@ -68,6 +70,9 @@ struct App {
     /// `gameTime` of the latest practice poll, kept through a dropout but
     /// not through another mode: a lower one is another game.
     last_game_time: Option<f64>,
+    /// The kind of the latest failed poll in the current run of failures.
+    last_failure: Option<live::Failure>,
+    log: diag::Log,
 }
 
 #[derive(Serialize, PartialEq)]
@@ -162,6 +167,13 @@ impl App {
             route.spawns(),
             now_ms(),
         );
+        let mut log = diag::Log::new(path.parent().map(|d| d.join(diag::DIR)));
+        log.write(
+            now_ms(),
+            &Entry::Start {
+                version: env!("CARGO_PKG_VERSION"),
+            },
+        );
         Self {
             store,
             path,
@@ -174,6 +186,28 @@ impl App {
             recorder: Recorder::new(recordings),
             skip: false,
             last_game_time: None,
+            last_failure: None,
+            log,
+        }
+    }
+
+    fn note(&mut self, ms: u64, entry: Entry) {
+        self.log.write(ms, &entry);
+    }
+
+    /// Logs what the tracker decided since the last call. Called right after
+    /// each call into the tracker, so the log keeps the order things happened.
+    fn note_tracker(&mut self, ms: u64) {
+        for event in self.tracker.take_events() {
+            self.log.write(ms, &Entry::Tracker(event));
+        }
+    }
+
+    /// Sets `skip`, logging a change with its cause.
+    fn set_skip(&mut self, on: bool, cause: SkipCause, ms: u64) {
+        if self.skip != on {
+            self.skip = on;
+            self.note(ms, Entry::Skip { on, cause });
         }
     }
 
@@ -192,10 +226,23 @@ impl App {
     /// a practice tool game reaches the tracker and the recorder; any other
     /// mode closes the running trial, finishes the recording and records
     /// nothing. The screen is recorded only while a trial is (`tracked`).
-    fn observe(&mut self, result: Result<live::Reading, String>, now_ms: u64, read_at: i64) {
+    fn observe(&mut self, result: Result<live::Reading, live::Failure>, now_ms: u64, read_at: i64) {
         match result {
             Ok(live::Reading::Practice { sample, champion }) => {
+                self.note(
+                    now_ms,
+                    Entry::Poll {
+                        tick: read_at,
+                        game_time: sample.game_time,
+                        gold: sample.gold,
+                        level: sample.level,
+                        cs: sample.creep_score,
+                        hp: sample.health.map(|h| h.current),
+                        hp_max: sample.health.map(|h| h.max),
+                    },
+                );
                 self.failures = 0;
+                self.last_failure = None;
                 self.connected = true;
                 self.other_mode = None;
                 self.game_time = Some(sample.game_time);
@@ -210,17 +257,28 @@ impl App {
                     .last_game_time
                     .is_some_and(|t| sample.game_time < t - tolerance);
                 if self.last_game_time.is_none() && sample.game_time > GAME_START_WITHIN {
-                    self.skip = true;
+                    self.set_skip(true, SkipCause::LaunchMidGame, now_ms);
                 }
                 self.last_game_time = Some(sample.game_time);
                 let before = self.tracker.current().map(|t| t.id);
                 let mut closed = self.tracker.feed(sample);
+                self.note_tracker(now_ms);
                 if self.skip {
                     // Whatever closes now began before trials were on.
-                    closed = None;
+                    if let Some(trial) = closed.take() {
+                        self.note(
+                            now_ms,
+                            Entry::TrialDiscarded {
+                                trial: trial.id,
+                                cause: DiscardCause::Waiting,
+                            },
+                        );
+                    }
                     let reset = before.is_some() && self.tracker.current().map(|t| t.id) != before;
-                    if reset || new_game {
-                        self.skip = false;
+                    if new_game {
+                        self.set_skip(false, SkipCause::NewGame, now_ms);
+                    } else if reset {
+                        self.set_skip(false, SkipCause::Reset, now_ms);
                     }
                 }
                 let recording = if self.tracked().is_some() {
@@ -236,30 +294,49 @@ impl App {
                 self.record(closed);
             }
             Ok(live::Reading::OtherMode(mode)) => {
+                if self.other_mode.as_ref() != Some(&mode) {
+                    self.note(now_ms, Entry::OtherMode { mode: mode.clone() });
+                }
                 self.failures = 0;
+                self.last_failure = None;
                 self.connected = true;
                 self.other_mode = Some(mode);
                 self.game_time = None;
-                let closed = self.tracker.disconnect();
+                let closed = self.tracker.disconnect(EndCause::OtherMode);
+                self.note_tracker(now_ms);
                 self.record(closed);
                 self.recorder.stop();
                 // The next practice game is another game.
                 self.last_game_time = None;
-                self.skip = false;
+                self.set_skip(false, SkipCause::OtherMode, now_ms);
             }
-            Err(_) => {
+            Err(failure) => {
                 self.failures += 1;
+                if self.failures == 1
+                    || self.failures == DISCONNECT_AFTER
+                    || self.last_failure != Some(failure)
+                {
+                    self.note(
+                        now_ms,
+                        Entry::PollFailed {
+                            failure,
+                            streak: self.failures,
+                        },
+                    );
+                }
+                self.last_failure = Some(failure);
                 if self.failures == DISCONNECT_AFTER {
                     self.connected = false;
                     self.other_mode = None;
                     self.game_time = None;
-                    let closed = self.tracker.disconnect();
+                    let closed = self.tracker.disconnect(EndCause::Dropout);
+                    self.note_tracker(now_ms);
                     self.record(closed);
                     self.recorder.stop();
                     // Back in the same game, the next poll would start a
                     // trial mid-clear; another game ends the wait (`new_game`).
                     if self.last_game_time.is_some() {
-                        self.skip = true;
+                        self.set_skip(true, SkipCause::Dropout, now_ms);
                     }
                 }
             }
@@ -269,6 +346,14 @@ impl App {
     /// Persists a trial the tracker closed plus the running one, if they are
     /// recorded.
     fn record(&mut self, closed: Option<Trial>) {
+        if let Some(trial) = closed.as_ref().filter(|_| !self.recorded()) {
+            let cause = match self.skip {
+                true => DiscardCause::Waiting,
+                false => DiscardCause::RecordOff,
+            };
+            let trial = trial.id;
+            self.note(now_ms(), Entry::TrialDiscarded { trial, cause });
+        }
         let closed = closed.filter(|_| self.recorded());
         let running = self.tracked().filter(|t| !t.kills.is_empty()).cloned();
         let changed = closed
@@ -288,13 +373,16 @@ impl App {
         if enabled == self.store.settings.record_trials {
             return;
         }
+        let ms = now_ms();
+        self.note(ms, Entry::RecordTrials { on: enabled });
         if enabled {
-            self.skip = self.last_game_time.is_some();
+            self.set_skip(self.last_game_time.is_some(), SkipCause::RecordOn, ms);
         } else {
-            let closed = self.tracker.disconnect();
+            let closed = self.tracker.disconnect(EndCause::RecordOff);
+            self.note_tracker(ms);
             self.record(closed);
             self.recorder.stop();
-            self.skip = false;
+            self.set_skip(false, SkipCause::RecordOff, ms);
         }
         self.store.settings.record_trials = enabled;
         self.save();
@@ -498,17 +586,155 @@ impl App {
     }
 
     fn select_route(&mut self, route: Route) {
+        let ms = now_ms();
+        let from = self.store.active_route().id;
+        self.note(
+            ms,
+            Entry::Route {
+                from,
+                to: route.id.clone(),
+            },
+        );
         let running = self.tracker.current().is_some();
         let closed = self.tracker.set_route(route.id.clone(), route.spawns());
+        self.note_tracker(ms);
         self.store.selected_route = Some(route.id);
         self.record(closed);
         // The trial had a kill (or gold gathered), so it was closed on the old
         // route: the next poll would start a trial mid-clear.
         if running && self.tracker.current().is_none() {
-            self.skip = true;
+            self.set_skip(true, SkipCause::Route, ms);
         }
         self.save();
     }
+}
+
+/// What the window knows about where it runs, for the diagnostics export:
+/// the WebView's user agent and, on Windows, the UA-CH platform version
+/// (13 or more is Windows 11).
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WindowInfo {
+    user_agent: String,
+    platform_version: Option<String>,
+}
+
+/// How many days and bytes of the log an export takes now.
+#[derive(Serialize)]
+struct DiagnosticsSummary {
+    days: usize,
+    bytes: u64,
+}
+
+/// Trials the export lists by their times, newest first.
+const EXPORT_TRIALS: usize = 20;
+
+impl App {
+    /// `about.json` of the diagnostics export: versions, settings, counts of
+    /// what is saved, and the times of the latest trials to match the log
+    /// against. Ids and numbers only: no route, reference or champion
+    /// names, no recordings.
+    fn about(&self, window: &WindowInfo, now: u64) -> serde_json::Value {
+        let trials = &self.store.trials;
+        let count = |status| trials.iter().filter(|t| t.status == status).count();
+        let mut by_route = std::collections::BTreeMap::<&str, usize>::new();
+        for trial in trials {
+            *by_route.entry(&trial.route_id).or_default() += 1;
+        }
+        let recent: Vec<serde_json::Value> = trials
+            .iter()
+            .rev()
+            .take(EXPORT_TRIALS)
+            .map(|t| {
+                serde_json::json!({
+                    "id": t.id,
+                    "route_id": t.route_id,
+                    "status": t.status,
+                    "started_at": t.started_at,
+                    "started_at_ms": t.started_at_ms,
+                    "kills": t.kills,
+                    "hits": t.hits,
+                    "excluded": t.excluded,
+                    "recorded": t.recording.is_some(),
+                })
+            })
+            .collect();
+        serde_json::json!({
+            "format": 1,
+            "exported_at": capture::format_utc_ms(now),
+            "app_version": env!("CARGO_PKG_VERSION"),
+            "os": std::env::consts::OS,
+            "arch": std::env::consts::ARCH,
+            "webview": tauri::webview_version().ok(),
+            "window": window,
+            "settings": self.store.settings,
+            "state": {
+                "connected": self.connected,
+                "other_mode": self.other_mode,
+                "skip": self.skip,
+                "running_trial": self.tracker.current().map(|t| t.id),
+            },
+            "store": {
+                "user_routes": self.store.routes.len(),
+                "references": self.store.references.len(),
+                "selected_route": self.store.selected_route,
+                "selected_reference": self.store.selected_reference,
+                "trials": trials.len(),
+                "completed": count(model::TrialStatus::Completed),
+                "aborted": count(model::TrialStatus::Aborted),
+                "excluded": trials.iter().filter(|t| t.excluded).count(),
+                "trials_by_route": by_route,
+                "recent_trials": recent,
+            },
+        })
+    }
+}
+
+/// What an export would take now, for the dialog that asks first.
+#[tauri::command]
+fn diagnostics_summary(app: Shared) -> Result<DiagnosticsSummary, Msg> {
+    let app = app.lock().map_err(Msg::internal)?;
+    let files = app.log.recent(now_ms());
+    Ok(DiagnosticsSummary {
+        days: files.len(),
+        bytes: files.iter().map(|f| f.2).sum(),
+    })
+}
+
+/// Asks where to save, then writes the diagnostics zip there
+/// (`diag::export`). Returns the path written, or `None` when the user
+/// cancelled. Nothing is sent anywhere.
+#[tauri::command]
+async fn export_diagnostics(handle: AppHandle, window: WindowInfo) -> Result<Option<String>, Msg> {
+    use tauri_plugin_dialog::DialogExt;
+    let now = now_ms();
+    let (about, files) = {
+        let state = handle.state::<Mutex<App>>();
+        let app = state.lock().map_err(Msg::internal)?;
+        (app.about(&window, now), app.log.recent(now))
+    };
+    let name = format!("jungle-lap-diagnostics-{}.zip", capture::recording_id(now));
+    let dialog = handle.clone();
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        dialog
+            .dialog()
+            .file()
+            .set_file_name(name)
+            .add_filter("ZIP", &["zip"])
+            .blocking_save_file()
+    })
+    .await
+    .map_err(Msg::internal)?;
+    let Some(picked) = picked else {
+        return Ok(None);
+    };
+    let out = picked.into_path().map_err(Msg::internal)?;
+    let shown = out.display().to_string();
+    tauri::async_runtime::spawn_blocking(move || diag::export(&about, &files, &out))
+        .await
+        .map_err(Msg::internal)?
+        .map_err(|e| Msg::new("error.exportDiagnostics").with("detail", e.to_string()))?;
+    Ok(Some(shown))
 }
 
 type Shared<'a> = State<'a, Mutex<App>>;
@@ -520,7 +746,10 @@ fn with_app<T, E: From<Msg>>(
     f: impl FnOnce(&mut App) -> Result<T, E>,
 ) -> Result<Snapshot, E> {
     let mut app = app.lock().map_err(|e| E::from(Msg::internal(e)))?;
-    f(&mut app)?;
+    let done = f(&mut app);
+    // The split buttons' decisions; the other commands log theirs as they go.
+    app.note_tracker(now_ms());
+    done?;
     Ok(app.snapshot())
 }
 
@@ -541,6 +770,12 @@ fn get_snapshot(app: Shared, utc_offset_minutes: Option<i32>) -> Result<Snapshot
 #[tauri::command]
 fn set_language(app: Shared, language: Option<String>) -> Result<Snapshot, Msg> {
     with_app(&app, |a| {
+        a.note(
+            now_ms(),
+            Entry::Language {
+                to: language.clone(),
+            },
+        );
         a.store.settings.language = language;
         a.save();
         Ok::<_, Msg>(())
@@ -591,6 +826,9 @@ fn set_record_trials(app: Shared, enabled: bool) -> Result<Snapshot, Msg> {
 #[tauri::command]
 fn set_recording(app: Shared, enabled: bool) -> Result<Snapshot, Msg> {
     with_app(&app, |a| {
+        if a.store.settings.recording.enabled != enabled {
+            a.note(now_ms(), Entry::Recording { on: enabled });
+        }
         a.store.settings.recording.enabled = enabled;
         if !enabled {
             a.recorder.stop();
@@ -859,6 +1097,7 @@ async fn poll(handle: AppHandle) {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
         // Saves the window as it was on closing; it is restored (and checked
         // to fit a screen) in setup below, not as the plugin would.
         .plugin(
@@ -910,6 +1149,8 @@ pub fn run() {
             reroute_trial,
             manual_split,
             undo_split,
+            diagnostics_summary,
+            export_diagnostics,
             review::review_trials,
             review::review_open,
             review::review_recorded,
@@ -1063,7 +1304,155 @@ mod tests {
         assert!(!app.snapshot().awaiting_reset);
     }
 
-    fn practice(sample: Sample) -> Result<Reading, String> {
+    /// Every line the app logged, as JSON.
+    fn log_lines(app: &App) -> Vec<serde_json::Value> {
+        let dir = app.path.with_file_name(diag::DIR);
+        let mut files: Vec<_> = std::fs::read_dir(dir)
+            .unwrap()
+            .flatten()
+            .map(|e| e.path())
+            .collect();
+        files.sort();
+        files
+            .iter()
+            .flat_map(|f| {
+                std::fs::read_to_string(f)
+                    .unwrap()
+                    .lines()
+                    .map(|l| serde_json::from_str(l).unwrap())
+                    .collect::<Vec<_>>()
+            })
+            .collect()
+    }
+
+    /// What the log says, as "kind" or "kind:event" per line, after the start.
+    fn log_kinds(app: &App) -> Vec<String> {
+        log_lines(app)
+            .iter()
+            .map(|l| match l["event"].as_str() {
+                Some(event) => format!("{}:{event}", l["kind"].as_str().unwrap()),
+                None => l["kind"].as_str().unwrap().to_string(),
+            })
+            .filter(|k| k != "start")
+            .collect()
+    }
+
+    /// The case of PR #16 reads off the log: the route chosen after the
+    /// reset, and the trial kept on it.
+    #[test]
+    fn the_log_shows_a_route_chosen_after_the_reset() {
+        let mut app = app("log-route");
+        for s in one_kill() {
+            app.observe(practice(s), 1, 0);
+        }
+        let reset = one_kill_from(80.0);
+        app.observe(practice(reset[0]), 1, 0);
+        let custom = Route {
+            id: "custom-1".into(),
+            name: "My secret route".into(),
+            camps: vec![Camp::Blue, Camp::Gromp],
+            builtin: false,
+        };
+        app.store.routes.push(custom.clone());
+        app.select_route(custom);
+        assert_eq!(
+            log_kinds(&app),
+            [
+                "poll",
+                "tracker:trial_start",
+                "poll",
+                "poll",
+                "poll",
+                "tracker:kill",
+                "poll",
+                "tracker:reset",
+                "tracker:trial_end",
+                "tracker:trial_start",
+                "route",
+                "tracker:trial_rerouted",
+            ]
+        );
+        let lines = log_lines(&app);
+        let find = |kind: &str| {
+            lines
+                .iter()
+                .find(|l| l["kind"] == kind || l["event"] == kind)
+        };
+        assert_eq!(find("route").unwrap()["to"], "custom-1");
+        assert_eq!(
+            find("reset").unwrap()["causes"],
+            serde_json::json!(["starting_gold"])
+        );
+        assert_eq!(find("poll").unwrap()["gold"], 500.0);
+    }
+
+    #[test]
+    fn the_log_holds_no_names() {
+        let mut app = app("log-names");
+        for s in one_kill() {
+            app.observe(practice(s), 1, 0);
+        }
+        let route = Route {
+            id: "custom-2".into(),
+            name: "Kumewata route".into(),
+            camps: vec![Camp::Blue],
+            builtin: false,
+        };
+        app.store.routes.push(route.clone());
+        app.select_route(route);
+        let text = std::fs::read_dir(app.path.with_file_name(diag::DIR))
+            .unwrap()
+            .flatten()
+            .map(|e| std::fs::read_to_string(e.path()).unwrap())
+            .collect::<String>();
+        for name in ["Talon", "Kumewata"] {
+            assert!(!text.contains(name), "{name} in {text}");
+        }
+        let about = app
+            .about(
+                &WindowInfo {
+                    user_agent: "UA".into(),
+                    platform_version: None,
+                },
+                1,
+            )
+            .to_string();
+        for name in ["Talon", "Kumewata"] {
+            assert!(!about.contains(name), "{name} in {about}");
+        }
+    }
+
+    /// Hours without a game must not fill the log: a run of failures is
+    /// written when it starts, changes kind, and makes the game count as gone.
+    #[test]
+    fn a_run_of_failed_polls_is_written_a_few_times() {
+        let mut app = app("log-failures");
+        for _ in 0..20 {
+            app.observe(Err(live::Failure::Connect), 1, 0);
+        }
+        app.observe(Err(live::Failure::NotReady), 1, 0);
+        app.observe(Err(live::Failure::NotReady), 1, 0);
+        let streaks: Vec<(String, u64)> = log_lines(&app)
+            .iter()
+            .filter(|l| l["kind"] == "poll_failed")
+            .map(|l| {
+                (
+                    l["failure"].as_str().unwrap().to_string(),
+                    l["streak"].as_u64().unwrap(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            streaks,
+            [
+                ("connect".to_string(), 1),
+                ("connect".to_string(), u64::from(DISCONNECT_AFTER)),
+                ("not_ready".to_string(), 21),
+            ]
+        );
+    }
+
+    fn practice(sample: Sample) -> Result<Reading, live::Failure> {
         Ok(Reading::Practice {
             sample,
             champion: Some("Talon".to_string()),
@@ -1124,7 +1513,7 @@ mod tests {
         let mut app = app("disconnect-mode");
         app.observe(Ok(Reading::OtherMode("ARAM".to_string())), 1, 0);
         for _ in 0..DISCONNECT_AFTER {
-            app.observe(Err("gone".to_string()), 1, 0);
+            app.observe(Err(live::Failure::Connect), 1, 0);
         }
         let snapshot = app.snapshot();
         assert!(!snapshot.connected);
@@ -1151,9 +1540,9 @@ mod tests {
         assert_eq!(app.snapshot().route_uses[0].route_id, "mine");
 
         // Selected but with no trial running, its camps can change.
-        app.observe(Err("gone".into()), 1, 0);
+        app.observe(Err(live::Failure::Connect), 1, 0);
         for _ in 0..DISCONNECT_AFTER {
-            app.observe(Err("gone".into()), 1, 0);
+            app.observe(Err(live::Failure::Connect), 1, 0);
         }
         app.reorder_route("mine", vec![Gromp, Blue]).unwrap();
         assert_eq!(app.snapshot().route.camps, [Gromp, Blue]);
@@ -1336,7 +1725,7 @@ mod tests {
     fn a_dropout_while_awaiting_the_reset_keeps_waiting() {
         let mut app = awaiting("await-dropout");
         for _ in 0..DISCONNECT_AFTER {
-            app.observe(Err("gone".into()), 1, 0);
+            app.observe(Err(live::Failure::Connect), 1, 0);
         }
         rest_of_the_clear_then_a_reset(&mut app);
     }
@@ -1357,7 +1746,7 @@ mod tests {
         app.set_record_trials(false);
         app.observe(practice(one_kill()[0]), 1, 0);
         for _ in 0..DISCONNECT_AFTER {
-            app.observe(Err("gone".into()), 1, 0);
+            app.observe(Err(live::Failure::Connect), 1, 0);
         }
         app.set_record_trials(true);
         rest_of_the_clear_then_a_reset(&mut app);
@@ -1384,7 +1773,7 @@ mod tests {
         }
         app.set_record_trials(true);
         for _ in 0..DISCONNECT_AFTER {
-            app.observe(Err("gone".into()), 1, 0);
+            app.observe(Err(live::Failure::Connect), 1, 0);
         }
         // gameTime starts again: another game, recorded from its start.
         for s in one_kill() {
@@ -1502,7 +1891,7 @@ mod tests {
             app.observe(practice(*s), 1, 0);
         }
         for _ in 0..DISCONNECT_AFTER {
-            app.observe(Err("gone".into()), 1, 0);
+            app.observe(Err(live::Failure::Connect), 1, 0);
         }
         rest_of_the_clear(&mut app);
         assert!(app.snapshot().awaiting_reset);
@@ -1524,7 +1913,7 @@ mod tests {
             app.observe(practice(s), 1, 0);
         }
         for _ in 0..DISCONNECT_AFTER {
-            app.observe(Err("gone".into()), 1, 0);
+            app.observe(Err(live::Failure::Connect), 1, 0);
         }
         assert!(!app.snapshot().connected);
         assert!(!app.snapshot().awaiting_reset, "shown in the lobby");
@@ -1533,7 +1922,7 @@ mod tests {
         assert!(app.snapshot().awaiting_reset);
         // Another game: recorded from its start.
         for _ in 0..DISCONNECT_AFTER {
-            app.observe(Err("gone".into()), 1, 0);
+            app.observe(Err(live::Failure::Connect), 1, 0);
         }
         for s in one_kill() {
             app.observe(practice(s), 1, 0);

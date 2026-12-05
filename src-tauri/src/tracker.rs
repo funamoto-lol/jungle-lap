@@ -84,6 +84,98 @@ impl Default for DetectConfig {
     }
 }
 
+/// A condition that made a sample a reset (`Tracker::reset_causes`).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ResetCause {
+    TimeBack,
+    LevelDrop,
+    CsDrop,
+    StartingGold,
+}
+
+/// Why a trial began.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StartCause {
+    /// A sample read as a reset.
+    Reset,
+    /// The first sample with no previous one: the first poll of a game, or
+    /// the one after a dropout or a route change closed the trial.
+    FirstSample,
+}
+
+/// Why a trial ended. The last three come from the app (`Tracker::disconnect`).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EndCause {
+    Reset,
+    Route,
+    /// Polls failed `DISCONNECT_AFTER` times in a row.
+    Dropout,
+    OtherMode,
+    RecordOff,
+}
+
+/// What made a kill.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum KillBy {
+    /// Gold jumps that went quiet.
+    Gold,
+    /// Gold jumps committed when the trial closed.
+    Close,
+    /// The split button.
+    Manual,
+}
+
+/// What the tracker decided, in the order it did, for the diagnostics log
+/// (`Tracker::take_events`). Numbers and ids only.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(tag = "event", rename_all = "snake_case")]
+pub enum Event {
+    /// Every condition that held, not just the first.
+    Reset { causes: Vec<ResetCause> },
+    TrialStart {
+        trial: u64,
+        game_time: f64,
+        cause: StartCause,
+    },
+    /// `kept` is false for a trial with no kill, which is dropped.
+    TrialEnd {
+        trial: u64,
+        cause: EndCause,
+        status: TrialStatus,
+        kills: usize,
+        kept: bool,
+    },
+    /// The trial moved to the new route and kept its start.
+    TrialRerouted { trial: u64 },
+    /// `camp` counts from 0 in the route's order.
+    Hit {
+        trial: u64,
+        camp: usize,
+        game_time: f64,
+    },
+    /// `gold` is what the cluster gathered (none for a split with no jump).
+    Kill {
+        trial: u64,
+        camp: usize,
+        game_time: f64,
+        gold: Option<f64>,
+        by: KillBy,
+    },
+    /// A kill not recorded because its camp had not spawned yet.
+    KillBeforeSpawn {
+        trial: u64,
+        camp: usize,
+        game_time: f64,
+        by: KillBy,
+    },
+    /// `kill` is false when only gathered gold was dropped.
+    Undo { trial: u64, kill: bool },
+}
+
 /// Gold jumps not yet committed as a kill.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Cluster {
@@ -106,6 +198,8 @@ pub struct Tracker {
     /// First health drop after `pending`'s latest jump: when that cluster
     /// becomes a kill, this is where the next camp's hit starts.
     hit_after_pending: Option<f64>,
+    /// Decisions since the last `take_events`.
+    events: Vec<Event>,
 }
 
 impl Tracker {
@@ -120,6 +214,7 @@ impl Tracker {
             pending: None,
             first_hit: None,
             hit_after_pending: None,
+            events: Vec::new(),
         }
     }
 
@@ -127,13 +222,22 @@ impl Tracker {
         self.current.as_ref()
     }
 
+    /// The decisions made since the last call, oldest first.
+    pub fn take_events(&mut self) -> Vec<Event> {
+        std::mem::take(&mut self.events)
+    }
+
     /// Feeds one sample. Returns the trial a reset just closed, if any.
     pub fn feed(&mut self, s: Sample) -> Option<Trial> {
         let mut closed = None;
+        let causes = self
+            .prev
+            .map_or_else(Vec::new, |p| self.reset_causes(&p, &s));
         match self.prev {
-            Some(p) if self.is_reset(&p, &s) => {
-                closed = self.close();
-                self.start(s.game_time);
+            Some(_) if !causes.is_empty() => {
+                self.events.push(Event::Reset { causes });
+                closed = self.close(EndCause::Reset);
+                self.start(s.game_time, StartCause::Reset);
             }
             Some(p) => {
                 let passive = self.cfg.passive_gold_per_sec * (s.game_time - p.game_time).max(0.0);
@@ -150,14 +254,14 @@ impl Tracker {
                     self.record_hit(s.game_time);
                 }
             }
-            None => self.start(s.game_time),
+            None => self.start(s.game_time, StartCause::FirstSample),
         }
         if let Some(c) = self.pending {
             let quiet = s.game_time - c.last;
             if (quiet > self.cfg.merge_window && c.gold >= self.cfg.camp_gold)
                 || quiet > self.cfg.max_camp_gap
             {
-                self.push_kill(c.last);
+                self.push_kill(c.last, KillBy::Gold);
             }
         }
         self.prev = Some(s);
@@ -173,23 +277,47 @@ impl Tracker {
     }
 
     fn record_hit(&mut self, t: f64) {
-        self.first_hit.get_or_insert(t);
+        let camp = self.current.as_ref().map_or(0, |trial| trial.kills.len());
+        if self.first_hit.is_none() {
+            self.first_hit = Some(t);
+            self.note_hit(camp, t);
+        }
         // A drop in the same sample as the latest jump may still be the dying
         // camp, so only a later one starts the next camp.
-        if self.pending.is_some_and(|c| t > c.last) {
-            self.hit_after_pending.get_or_insert(t);
+        if self.pending.is_some_and(|c| t > c.last) && self.hit_after_pending.is_none() {
+            self.hit_after_pending = Some(t);
+            self.note_hit(camp + 1, t);
         }
     }
 
-    fn is_reset(&self, p: &Sample, s: &Sample) -> bool {
+    fn note_hit(&mut self, camp: usize, game_time: f64) {
+        if let Some(trial) = &self.current {
+            self.events.push(Event::Hit {
+                trial: trial.id,
+                camp,
+                game_time,
+            });
+        }
+    }
+
+    /// The conditions under which `s` is a reset after `p`; empty when it is not one.
+    fn reset_causes(&self, p: &Sample, s: &Sample) -> Vec<ResetCause> {
         let starting_gold = s.gold == STARTING_GOLD
             && s.level == 1
             && s.creep_score == 0
             && (s.gold - p.gold).abs() >= self.cfg.min_gold_gain;
-        s.game_time < p.game_time - self.cfg.reset_tolerance
-            || s.level < p.level
-            || s.creep_score < p.creep_score
-            || starting_gold
+        [
+            (
+                s.game_time < p.game_time - self.cfg.reset_tolerance,
+                ResetCause::TimeBack,
+            ),
+            (s.level < p.level, ResetCause::LevelDrop),
+            (s.creep_score < p.creep_score, ResetCause::CsDrop),
+            (starting_gold, ResetCause::StartingGold),
+        ]
+        .into_iter()
+        .filter_map(|(held, cause)| held.then_some(cause))
+        .collect()
     }
 
     /// Notes the wall-clock start of the running trial once: `now_ms` is when
@@ -225,10 +353,11 @@ impl Tracker {
         }
     }
 
-    /// The game went away (closed, loading screen). Closes the trial.
-    pub fn disconnect(&mut self) -> Option<Trial> {
+    /// The game went away (closed, loading screen, another mode) or trials
+    /// were turned off, as `cause` says. Closes the trial.
+    pub fn disconnect(&mut self, cause: EndCause) -> Option<Trial> {
         self.prev = None;
-        self.close()
+        self.close(cause)
     }
 
     /// Switches route. A running trial with no kill and no gathered gold
@@ -243,12 +372,13 @@ impl Tracker {
             && trial.kills.is_empty()
         {
             trial.route_id.clone_from(&route_id);
+            self.events.push(Event::TrialRerouted { trial: trial.id });
             self.first_hit = None;
             self.route_id = route_id;
             self.spawns = spawns;
             return None;
         }
-        let closed = self.close();
+        let closed = self.close(EndCause::Route);
         self.route_id = route_id;
         self.spawns = spawns;
         self.prev = None;
@@ -265,14 +395,18 @@ impl Tracker {
             .map(|c| c.last)
             .or(self.prev.map(|p| p.game_time));
         if let Some(t) = at {
-            self.push_kill(t);
+            self.push_kill(t, KillBy::Manual);
         }
     }
 
     /// Removes the last kill (or the uncommitted jumps), for a false detection.
     pub fn undo(&mut self) {
+        let trial_id = self.current.as_ref().map(|t| t.id);
         if self.pending.take().is_some() {
             self.hit_after_pending = None;
+            if let Some(trial) = trial_id {
+                self.events.push(Event::Undo { trial, kill: false });
+            }
             return;
         }
         if let Some(trial) = self.current.as_mut() {
@@ -280,6 +414,10 @@ impl Tracker {
                 // The camp is not cleared after all, so its hit is the current one again.
                 let hit = trial.hits.pop().flatten();
                 self.first_hit = hit.or(self.first_hit);
+                self.events.push(Event::Undo {
+                    trial: trial.id,
+                    kill: true,
+                });
             }
             trial.status = TrialStatus::InProgress;
         }
@@ -300,10 +438,15 @@ impl Tracker {
         })
     }
 
-    fn start(&mut self, game_time: f64) {
+    fn start(&mut self, game_time: f64, cause: StartCause) {
         self.pending = None;
         self.first_hit = None;
         self.hit_after_pending = None;
+        self.events.push(Event::TrialStart {
+            trial: self.next_id,
+            game_time,
+            cause,
+        });
         self.current = Some(Trial {
             id: self.next_id,
             route_id: self.route_id.clone(),
@@ -320,38 +463,59 @@ impl Tracker {
         self.next_id += 1;
     }
 
-    fn push_kill(&mut self, t: f64) {
-        self.pending = None;
-        if !self.spawned(t) {
+    fn push_kill(&mut self, t: f64, by: KillBy) {
+        let gold = self.pending.take().map(|c| c.gold);
+        let spawned = self.spawned(t);
+        let Some(trial) = self.current.as_mut() else {
+            return;
+        };
+        let camp = trial.kills.len();
+        if !spawned {
+            self.events.push(Event::KillBeforeSpawn {
+                trial: trial.id,
+                camp,
+                game_time: t,
+                by,
+            });
             return;
         }
         // A first drop after `t` came after this camp's last jump, so it is the next camp's.
         let hit = self.first_hit.filter(|&h| h <= t);
         self.first_hit = self.hit_after_pending.take().filter(|&h| h > t);
-        if let Some(trial) = self.current.as_mut() {
-            trial.hits.push(hit);
-            trial.kills.push(t);
-            if trial.kills.len() >= self.spawns.len() {
-                trial.status = TrialStatus::Completed;
-            }
+        trial.hits.push(hit);
+        trial.kills.push(t);
+        if trial.kills.len() >= self.spawns.len() {
+            trial.status = TrialStatus::Completed;
         }
+        self.events.push(Event::Kill {
+            trial: trial.id,
+            camp,
+            game_time: t,
+            gold,
+            by,
+        });
     }
 
-    /// Ends the current trial. A trial with no kill is dropped.
-    fn close(&mut self) -> Option<Trial> {
+    /// Ends the current trial for `cause`. A trial with no kill is dropped.
+    fn close(&mut self, cause: EndCause) -> Option<Trial> {
         if let Some(c) = self.pending
             && self.accepting()
         {
-            self.push_kill(c.last);
+            self.push_kill(c.last, KillBy::Close);
         }
         let mut trial = self.current.take()?;
-        if trial.kills.is_empty() {
-            return None;
-        }
-        if trial.status == TrialStatus::InProgress {
+        let kept = !trial.kills.is_empty();
+        if kept && trial.status == TrialStatus::InProgress {
             trial.status = TrialStatus::Aborted;
         }
-        Some(trial)
+        self.events.push(Event::TrialEnd {
+            trial: trial.id,
+            cause,
+            status: trial.status,
+            kills: trial.kills.len(),
+            kept,
+        });
+        kept.then_some(trial)
     }
 }
 
@@ -655,7 +819,7 @@ mod tests {
         idle(&mut t, 90.0, 92.0, 400.0, 1, 0);
         t.feed(s(92.25, 490.0, 2, 0));
         idle(&mut t, 92.5, 95.0, 490.0, 2, 0);
-        let closed = t.disconnect().unwrap();
+        let closed = t.disconnect(EndCause::Dropout).unwrap();
         assert_eq!(closed.status, TrialStatus::Aborted);
         assert!(t.current().is_none());
         t.feed(s(10.0, 500.0, 1, 0));
@@ -723,6 +887,99 @@ mod tests {
         assert_eq!(trial.hits, vec![Some(60.25)]);
     }
 
+    /// The log says why each trial began and ended, as in the case PR #16
+    /// fixed: a route chosen after the reset keeps the trial.
+    #[test]
+    fn events_tell_why_each_trial_began_and_ended() {
+        let mut t = tracker(3);
+        idle_hp(&mut t, 90.0, 92.0, 400.0, 700.0, 700.0);
+        t.feed(hp(s(92.25, 400.0, 1, 0), 650.0, 700.0));
+        t.feed(hp(s(92.5, 490.0, 1, 0), 650.0, 700.0));
+        idle_hp(&mut t, 92.75, 95.0, 490.0, 650.0, 700.0);
+        t.feed(s(95.25, 500.0, 1, 0)); // reset: gold back to 500
+        assert_eq!(t.set_route("b".into(), vec![0.0; 3]), None);
+        t.manual_split();
+        t.undo();
+        t.disconnect(EndCause::OtherMode);
+        let second = 2;
+        assert_eq!(
+            t.take_events(),
+            vec![
+                Event::TrialStart {
+                    trial: 1,
+                    game_time: 90.0,
+                    cause: StartCause::FirstSample
+                },
+                Event::Hit {
+                    trial: 1,
+                    camp: 0,
+                    game_time: 92.25
+                },
+                Event::Kill {
+                    trial: 1,
+                    camp: 0,
+                    game_time: 92.5,
+                    gold: Some(90.0 - 2.04 * 0.25),
+                    by: KillBy::Gold
+                },
+                Event::Reset {
+                    causes: vec![ResetCause::StartingGold]
+                },
+                Event::TrialEnd {
+                    trial: 1,
+                    cause: EndCause::Reset,
+                    status: TrialStatus::Aborted,
+                    kills: 1,
+                    kept: true
+                },
+                Event::TrialStart {
+                    trial: second,
+                    game_time: 95.25,
+                    cause: StartCause::Reset
+                },
+                Event::TrialRerouted { trial: second },
+                Event::Kill {
+                    trial: second,
+                    camp: 0,
+                    game_time: 95.25,
+                    gold: None,
+                    by: KillBy::Manual
+                },
+                Event::Undo {
+                    trial: second,
+                    kill: true
+                },
+                Event::TrialEnd {
+                    trial: second,
+                    cause: EndCause::OtherMode,
+                    status: TrialStatus::InProgress,
+                    kills: 0,
+                    kept: false
+                },
+            ]
+        );
+        assert!(t.take_events().is_empty());
+    }
+
+    #[test]
+    fn reset_events_name_every_condition_that_held() {
+        let mut t = tracker(1);
+        t.feed(s(100.0, 300.0, 3, 10));
+        t.take_events();
+        t.feed(s(2.0, 500.0, 1, 0));
+        assert_eq!(
+            t.take_events()[0],
+            Event::Reset {
+                causes: vec![
+                    ResetCause::TimeBack,
+                    ResetCause::LevelDrop,
+                    ResetCause::CsDrop,
+                    ResetCause::StartingGold
+                ]
+            }
+        );
+    }
+
     /// The camps of the probe runs: blue → gromp → wolves → raptors → red → krugs.
     fn blue_route() -> Vec<crate::model::Camp> {
         builtin_routes()
@@ -743,7 +1000,7 @@ mod tests {
             if line == "-" {
                 failures += 1;
                 if failures == 8 {
-                    trials.extend(t.disconnect());
+                    trials.extend(t.disconnect(EndCause::Dropout));
                 }
                 continue;
             }
