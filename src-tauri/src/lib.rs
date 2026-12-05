@@ -1340,4 +1340,59 @@ mod tests {
         assert_eq!(app.store.trials[0].started_at, 0.0);
         assert!(!app.snapshot().awaiting_reset);
     }
+
+    /// Kiba, 2026-12-05 16:47 (v0.2.0), with the values of its timeline.json:
+    /// a clear on a red-start route, a reset, the jungle item, and the route
+    /// switched to blue-6 while still in the shop. The switch drops the trial
+    /// the reset began, and the next poll starts one 17.3 s after the reset,
+    /// so blue is hit 38.5 s and dies 59.7 s after the start.
+    #[test]
+    fn choosing_a_route_after_the_reset_keeps_the_reset_as_the_start() {
+        // The same polls without the switch start at the reset.
+        let trial = kiba_1647("route-kept", None);
+        assert_eq!(trial.started_at, 652.68);
+        let trial = kiba_1647("route-after-reset", Some("blue-6"));
+        assert_eq!(trial.route_id, "blue-6");
+        assert_eq!(trial.kills, vec![729.67]);
+        assert_eq!(
+            trial.started_at, 652.68,
+            "started at the route switch: hit {:?}, kill {:?}",
+            trial.hits, trial.kills
+        );
+    }
+
+    /// The polls of Kiba's 16:47 trial, with `switch_to` chosen in the shop
+    /// 17.3 s after the reset. Returns the saved trial.
+    fn kiba_1647(name: &str, switch_to: Option<&str>) -> Trial {
+        let mut app = app(name);
+        app.select_route(app.store.route("red-6").unwrap());
+        let at = |game_time: f64, gold: f64, level: u32, cs: u32, health: f64| Sample {
+            game_time,
+            gold,
+            level,
+            creep_score: cs,
+            health: Some(tracker::Health {
+                current: health,
+                max: 700.0,
+            }),
+        };
+        let feed = |app: &mut App, from: f64, to: f64, gold, level, cs, health| {
+            let mut t = from;
+            while t <= to + 1e-9 {
+                app.observe(practice(at(t, gold, level, cs, health)), 1, 0);
+                t += 0.27;
+            }
+        };
+        feed(&mut app, 640.0, 652.41, 815.0, 4, 24, 700.0); // after the last camp
+        feed(&mut app, 652.68, 655.32, 500.0, 1, 0, 700.0); // reset
+        feed(&mut app, 655.59, 669.69, 50.0, 1, 0, 700.0); // the jungle item
+        if let Some(route) = switch_to {
+            app.select_route(app.store.route(route).unwrap());
+        }
+        feed(&mut app, 669.96, 708.2, 50.0, 1, 0, 700.0);
+        feed(&mut app, 708.47, 729.4, 50.0, 1, 0, 600.0); // blue hits back
+        feed(&mut app, 729.67, 735.0, 150.0, 2, 4, 600.0); // blue dies
+        assert_eq!(app.store.trials.len(), 1, "{:?}", app.store.trials);
+        app.store.trials[0].clone()
+    }
 }
