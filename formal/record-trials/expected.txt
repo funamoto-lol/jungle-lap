@@ -1,5 +1,7 @@
 # rule, then PASS or VIOLATED with the actions of TLC's shortest counterexample.
-# All three hold since the F1 fix (see SKILL.md).
+# All four hold since the F2 fix: a route change that closes the trial, or a
+# dropout mid-game, waits for the next reset (see SKILL.md).
 NotSavedWhileWaiting PASS
 NotRecordedWhileWaiting PASS
 RecordingOnlyWhileOn PASS
+StartsAtTheReset PASS

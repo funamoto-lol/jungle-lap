@@ -108,7 +108,10 @@ type Snapshot = {
   trend: Trend;
   /** Whether practice-tool games make trials (and recordings) at all. */
   record_trials: boolean;
-  /** Trials were turned on mid-trial: the next reset starts the first recorded one. */
+  /** In a practice game, the running trial did not start at a reset (trials
+   * turned on mid-trial, the app opened mid-game, a route change that closed
+   * a trial, or a dropout): the next reset starts the next recorded one.
+   * False out of a game. */
   awaiting_reset: boolean;
   recording: RecordStatus;
   /** The language chosen in the settings; null follows the OS. */

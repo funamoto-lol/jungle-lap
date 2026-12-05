@@ -95,7 +95,7 @@ const messages: Record<Key, Message> = {
   "current.split": "Split now",
   "current.undo": "Undo last split",
   "current.paused.off": "Tracking off: runs are not saved or recorded.",
-  "current.paused.awaiting": "Tracking on: starts at the next reset. This run began before tracking was turned on, so it is not saved.",
+  "current.paused.awaiting": "Tracking on: starts at the next reset. What runs now did not start at a reset (tracking was turned on or the app was opened mid-run, the route was changed, or the connection dropped), so it is not saved. A run cut off by a route change or a dropped connection was saved up to there.",
   "firstRun.title": "Getting started",
   "firstRun.text": "Start a Practice Tool game and tracking begins. Make a reference to see how far ahead or behind you are.",
   "firstRun.action": "Make a reference",
@@ -690,6 +690,7 @@ const messages: Record<Key, Message> = {
         <ul>
           <li><strong>Turning it off mid-run</strong>: the run ends there as aborted, and recording stops.</li>
           <li><strong>Turning it on mid-run</strong>: tracking and recording start at the next time reset, not right away. Until then <b>Current run</b> says it starts at the next reset. Turned on before a game, it tracks from the game start.</li>
+          <li><strong>Choosing a route mid-run, or a dropped connection</strong>: if you choose another route after a camp is down, or the connection to the game drops and comes back in the same game, the run so far ends there and is kept, and tracking resumes at the next time reset. After a dropped connection, nothing is tracked until the app sees a reset. Opening the app in the middle of a game also waits for the next time reset. Saved runs are always timed from a reset. Before the first kill, choosing a route only changes the route of the run.</li>
         </ul>
         <h4>Pre-spawn kills left out</h4>
         <p>

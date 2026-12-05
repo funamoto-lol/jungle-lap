@@ -231,8 +231,23 @@ impl Tracker {
         self.close()
     }
 
-    /// Switches route. The running trial is closed; the next sample starts a new one.
+    /// Switches route. A running trial with no kill and no gathered gold
+    /// moves to the new route and keeps its start: choosing the route after
+    /// a reset is still that clear. Damage taken before the switch was on the
+    /// old route's camp, so the new route's first hit is looked for afresh.
+    /// One with a kill (or gold gathered) was counted against the old route's
+    /// camps, so it is closed and the next sample starts a new one.
     pub fn set_route(&mut self, route_id: String, spawns: Vec<f64>) -> Option<Trial> {
+        if self.pending.is_none()
+            && let Some(trial) = self.current.as_mut()
+            && trial.kills.is_empty()
+        {
+            trial.route_id.clone_from(&route_id);
+            self.first_hit = None;
+            self.route_id = route_id;
+            self.spawns = spawns;
+            return None;
+        }
         let closed = self.close();
         self.route_id = route_id;
         self.spawns = spawns;
@@ -645,6 +660,67 @@ mod tests {
         assert!(t.current().is_none());
         t.feed(s(10.0, 500.0, 1, 0));
         assert!(t.current().unwrap().kills.is_empty());
+    }
+
+    #[test]
+    fn a_route_chosen_before_the_first_kill_keeps_the_trial() {
+        use crate::model::Camp::{Blue, Gromp};
+        let mut t = route_tracker(&[Gromp, Blue]);
+        idle(&mut t, 90.0, 95.0, 400.0, 3, 20);
+        t.feed(s(95.25, 500.0, 1, 0)); // reset
+        idle(&mut t, 95.5, 100.0, 50.0, 1, 0);
+        let id = t.current().unwrap().id;
+        assert_eq!(t.set_route("b".into(), vec![55.0, 67.0]), None);
+        idle(&mut t, 100.25, 150.0, 50.0, 1, 0);
+        // Blue is up 55 s after the reset on the new route, not after the switch.
+        t.feed(s(150.25, 150.0, 2, 4));
+        idle(&mut t, 150.5, 155.0, 150.0, 2, 4);
+        let trial = t.current().unwrap();
+        assert_eq!((trial.id, trial.started_at), (id, 95.25));
+        assert_eq!(trial.route_id, "b");
+        assert_eq!(trial.kills, vec![150.25]);
+    }
+
+    #[test]
+    fn a_route_chosen_after_a_kill_closes_the_trial() {
+        let mut t = tracker(3);
+        idle(&mut t, 90.0, 92.0, 400.0, 1, 0);
+        t.feed(s(92.25, 490.0, 2, 0));
+        idle(&mut t, 92.5, 95.0, 490.0, 2, 0);
+        let closed = t.set_route("b".into(), vec![0.0; 3]).unwrap();
+        assert_eq!((closed.route_id.as_str(), closed.kills.len()), ("r", 1));
+        assert!(t.current().is_none());
+        t.feed(s(95.25, 490.0, 2, 0));
+        assert_eq!(t.current().unwrap().started_at, 95.25);
+        assert_eq!(t.current().unwrap().route_id, "b");
+    }
+
+    #[test]
+    fn gold_gathered_before_a_route_change_closes_the_trial_on_the_old_route() {
+        let mut t = tracker(3);
+        idle(&mut t, 90.0, 92.0, 400.0, 1, 0);
+        t.feed(s(92.25, 490.0, 2, 0)); // a camp's gold, not yet a kill
+        let closed = t.set_route("b".into(), vec![0.0; 3]).unwrap();
+        assert_eq!(closed.route_id, "r");
+        assert_eq!(closed.kills, vec![92.25]);
+        assert!(t.current().is_none());
+    }
+
+    #[test]
+    fn damage_before_a_route_change_is_not_the_new_routes_first_hit() {
+        let mut t = tracker(2);
+        idle_hp(&mut t, 50.0, 55.0, 300.0, 700.0, 700.0);
+        t.feed(hp(s(55.25, 300.0, 1, 0), 650.0, 700.0)); // the old route's camp
+        idle_hp(&mut t, 55.5, 58.0, 300.0, 650.0, 700.0);
+        assert_eq!(t.set_route("b".into(), vec![0.0; 2]), None);
+        idle_hp(&mut t, 58.25, 60.0, 300.0, 650.0, 700.0);
+        t.feed(hp(s(60.25, 300.0, 1, 0), 600.0, 700.0)); // the new route's camp
+        idle_hp(&mut t, 60.5, 70.0, 300.0, 600.0, 700.0);
+        t.feed(hp(s(70.25, 390.0, 1, 0), 600.0, 700.0));
+        idle_hp(&mut t, 70.5, 75.0, 390.0, 600.0, 700.0);
+        let trial = t.current().unwrap();
+        assert_eq!(trial.kills, vec![70.25]);
+        assert_eq!(trial.hits, vec![Some(60.25)]);
     }
 
     /// The camps of the probe runs: blue → gromp → wolves → raptors → red → krugs.
