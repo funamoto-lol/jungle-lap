@@ -27,7 +27,7 @@ const messages: Record<Key, Message> = {
   "common.pickTrial": "Pick a run",
   "common.optional": "optional",
   "date.unknown": "Date unknown",
-  "unit.seconds": { one: "{seconds} second", other: "{seconds} seconds" },
+  "unit.seconds": "{seconds}s",
   "count.times": { one: "{count} time", other: "{count} times" },
   "count.items": { one: "{count} run", other: "{count} runs" },
 
