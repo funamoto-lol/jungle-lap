@@ -5,6 +5,7 @@ use std::sync::OnceLock;
 use std::time::Instant;
 
 use super::{EncodeConfig, TICKS_PER_SEC};
+use crate::msg::Msg;
 
 pub const SUPPORTED: bool = false;
 
@@ -26,19 +27,19 @@ pub fn free_bytes(_dir: &Path) -> Option<u64> {
 pub struct Capture;
 
 impl Capture {
-    pub fn start(_window: isize, _video: &Path, _config: EncodeConfig) -> Result<Self, String> {
-        Err("この OS では録画できません".into())
+    pub fn start(_window: isize, _video: &Path, _config: EncodeConfig) -> Result<Self, Msg> {
+        Err("error.recordUnsupportedOs".into())
     }
 
     pub fn first_frame(&self) -> Option<i64> {
         None
     }
 
-    pub fn failure(&self) -> Option<String> {
+    pub fn failure(&self) -> Option<Msg> {
         None
     }
 
-    pub fn stop(&mut self) -> Result<Option<i64>, String> {
+    pub fn stop(&mut self) -> Result<Option<i64>, Msg> {
         Ok(None)
     }
 }

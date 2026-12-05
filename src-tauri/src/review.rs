@@ -12,6 +12,7 @@ use tauri::{AppHandle, Manager, State};
 use crate::compare::{Breakdown, Loss, SplitRow, biggest_loss, breakdown, trial_rows};
 use crate::migrate;
 use crate::model::{Camp, MarkKind, Reference, Route, Trial, TrialStatus};
+use crate::msg::Msg;
 use crate::recording::{self, Recording};
 
 /// Seconds of video before a kill that a row click seeks to.
@@ -305,8 +306,8 @@ impl ReviewState {
 }
 
 /// The recording ids the store's trials are linked to.
-fn linked_ids(app: &Apps) -> Result<Vec<String>, String> {
-    let app = app.lock().map_err(|e| e.to_string())?;
+fn linked_ids(app: &Apps) -> Result<Vec<String>, Msg> {
+    let app = app.lock().map_err(Msg::internal)?;
     Ok(app
         .store
         .trials
@@ -318,6 +319,8 @@ fn linked_ids(app: &Apps) -> Result<Vec<String>, String> {
 #[derive(Serialize)]
 pub struct TrialSummary {
     id: u64,
+    /// The window names a built-in route in its own language (src/i18n/).
+    route_id: String,
     route_name: String,
     status: TrialStatus,
     kills: usize,
@@ -383,8 +386,8 @@ type Reviewing<'a> = State<'a, Mutex<ReviewState>>;
 
 /// Finished trials of every route, newest first.
 #[tauri::command]
-pub fn review_trials(app: Apps) -> Result<Vec<TrialSummary>, String> {
-    let app = app.lock().map_err(|e| e.to_string())?;
+pub fn review_trials(app: Apps) -> Result<Vec<TrialSummary>, Msg> {
+    let app = app.lock().map_err(Msg::internal)?;
     let store = &app.store;
     Ok(store
         .trials
@@ -404,6 +407,7 @@ fn trial_summary(t: &Trial, route: Option<Route>) -> TrialSummary {
         .map_or(t.kills.len(), |r| t.spawned_kills(&r.camps));
     TrialSummary {
         id: t.id,
+        route_id: t.route_id.clone(),
         route_name: route
             .as_ref()
             .map_or_else(|| t.route_id.clone(), |r| r.name.clone()),
@@ -432,16 +436,16 @@ pub fn review_recorded(
     app: Apps,
     state: Reviewing,
     rescan: bool,
-) -> Result<Vec<u64>, String> {
+) -> Result<Vec<u64>, Msg> {
     // Taken and let go before the review lock, which is held across the app lock.
     let wanted = linked_ids(&app)?;
-    let mut state = state.lock().map_err(|e| e.to_string())?;
+    let mut state = state.lock().map_err(Msg::internal)?;
     if rescan {
         state.recordings = None;
     }
     let root = recordings_dir(&handle);
     let recordings = state.refresh(root.as_deref(), wanted.iter().map(String::as_str));
-    let app = app.lock().map_err(|e| e.to_string())?;
+    let app = app.lock().map_err(Msg::internal)?;
     Ok(app
         .store
         .trials
@@ -459,21 +463,21 @@ fn with_trial(
     app: &Apps,
     state: &Reviewing,
     trial_id: u64,
-    f: impl FnOnce(&mut Trial, &[Camp], Option<&Recording>) -> Result<(), String>,
-) -> Result<ReviewView, String> {
+    f: impl FnOnce(&mut Trial, &[Camp], Option<&Recording>) -> Result<(), Msg>,
+) -> Result<ReviewView, Msg> {
     // Taken and let go before the review lock, which is held across the app lock.
     let wanted = linked_ids(app)?;
-    let mut state = state.lock().map_err(|e| e.to_string())?;
+    let mut state = state.lock().map_err(Msg::internal)?;
     // Read the recordings before taking the app lock so polling is not held up.
     let root = recordings_dir(handle);
     let recordings = state.refresh(root.as_deref(), wanted.iter().map(String::as_str));
-    let mut app = app.lock().map_err(|e| e.to_string())?;
+    let mut app = app.lock().map_err(Msg::internal)?;
     let index = app
         .store
         .trials
         .iter()
         .position(|t| t.id == trial_id)
-        .ok_or("試行が見つかりません")?;
+        .ok_or("error.trialNotFound")?;
     let camps = app
         .store
         .route(&app.store.trials[index].route_id)
@@ -481,7 +485,7 @@ fn with_trial(
         .unwrap_or_default();
     let trial = &mut app.store.trials[index];
     if trial.status == TrialStatus::InProgress {
-        return Err("計測中の試行は見直せません".into());
+        return Err("error.reviewInProgress".into());
     }
     let before = trial.clone();
     let recording = recording_of(trial, recordings);
@@ -529,9 +533,9 @@ pub fn review_open(
     state: Reviewing,
     trial_id: u64,
     rescan: bool,
-) -> Result<ReviewView, String> {
+) -> Result<ReviewView, Msg> {
     if rescan {
-        state.lock().map_err(|e| e.to_string())?.recordings = None;
+        state.lock().map_err(Msg::internal)?.recordings = None;
     }
     with_trial(&handle, &app, &state, trial_id, |_, _, _| Ok(()))
 }
@@ -561,7 +565,7 @@ pub fn review_set_mark(
     kind: MarkKind,
     video_s: f64,
     next: bool,
-) -> Result<MarkedView, String> {
+) -> Result<MarkedView, Msg> {
     let mut marked = None;
     let view = with_trial(
         &handle,
@@ -570,9 +574,9 @@ pub fn review_set_mark(
         trial_id,
         |trial, camps, recording| {
             let game_time = recording
-                .ok_or("この試行の録画が見つかっていません")?
+                .ok_or("error.markNoRecording")?
                 .game_time_at(video_s)
-                .ok_or("録画の位置をゲーム時刻にできません")?;
+                .ok_or("error.markNoGameTime")?;
             let camp = trial.set_mark(kind, game_time, next, camps.len())?;
             marked = Some(MarkSet {
                 camp: camps[camp],
@@ -583,7 +587,7 @@ pub fn review_set_mark(
     )?;
     Ok(MarkedView {
         view,
-        marked: marked.ok_or("印を付けられませんでした")?,
+        marked: marked.ok_or("error.markFailed")?,
     })
 }
 
@@ -594,7 +598,7 @@ pub fn review_undo_mark(
     app: Apps,
     state: Reviewing,
     trial_id: u64,
-) -> Result<ReviewView, String> {
+) -> Result<ReviewView, Msg> {
     with_trial(&handle, &app, &state, trial_id, |trial, _, _| {
         trial.marks.pop();
         Ok(())

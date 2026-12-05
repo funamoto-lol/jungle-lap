@@ -23,6 +23,8 @@
   --status-rec: #d92d20;
   --status-error: var(--action-danger);
   --focus: #2f5fb3;
+  /* The edge of a table that scrolls sideways: darker than the panel. */
+  --scroll-shadow: color-mix(in srgb, var(--text) 22%, transparent);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -48,6 +50,9 @@
     --status-warn-text: #1b1f1c;
     --status-rec: #ff5a4f;
     --focus: #8fb3ff;
+    /* Mixed from the light text it would be a pale band on the dark panel
+       (Windows dark at 800, the stats table): a shadow is dark here too. */
+    --scroll-shadow: rgb(0 0 0 / 0.55);
   }
 }
 
@@ -276,6 +281,16 @@ footer.legal {
   line-height: var(--leading-xs);
 }
 
+footer.legal p {
+  margin: 8px 0 0;
+}
+
+/* The language picker, at the very bottom: set once, so out of the header. */
+footer.legal .language {
+  color: var(--text);
+  font-size: var(--text-sm);
+}
+
 /* The numbers looked at during play: the clock and the current trial's
    cumulative delta (DESIGN.md「文字」 --text-2xl). */
 .clock,
@@ -426,7 +441,7 @@ main section > h3 {
   isolation: isolate;
   background:
     linear-gradient(to left, var(--surface-panel) 40%, transparent) right center / 32px 100% no-repeat local,
-    linear-gradient(to left, color-mix(in srgb, var(--text) 22%, transparent), transparent) right center / 16px 100% no-repeat scroll;
+    linear-gradient(to left, var(--scroll-shadow), transparent) right center / 16px 100% no-repeat scroll;
 }
 
 /* Cells and headers stay on one line and the table scrolls sideways. */
@@ -1581,8 +1596,13 @@ dialog.trial-dialog label.danger {
   margin-left: 0;
 }
 
-.route-list li.selected strong::after {
-  content: "（選択中）";
+/* Until the first snapshot sets the language (src/main.ts showPage). */
+.starting body {
+  visibility: hidden;
+}
+
+/* The words come from the dictionary (route.selected); CSS holds no text. */
+.route-list .selected-tag {
   font-weight: normal;
   color: var(--text-muted);
 }

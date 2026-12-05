@@ -3,6 +3,7 @@ mod compare;
 mod live;
 mod migrate;
 mod model;
+mod msg;
 mod placement;
 mod recording;
 mod review;
@@ -25,6 +26,7 @@ use model::{
     Camp, Field, FormError, Reference, Route, Trial, manual_sources, parse_champion,
     parse_reference_times, parse_reference_video, youtube_url_at, youtube_video_id,
 };
+use msg::Msg;
 use stats::{Stats, StatsFilter, local_day_start, route_stats};
 use store::{RouteUse, Store};
 use tracker::Tracker;
@@ -125,6 +127,9 @@ struct Snapshot {
     /// next reset starts the first one that is.
     awaiting_reset: bool,
     recording: RecordStatus,
+    /// The language chosen for the window (`Settings::language`), `None`
+    /// to follow the OS.
+    language: Option<String>,
 }
 
 fn now_ms() -> u64 {
@@ -306,16 +311,14 @@ impl App {
 
     /// The running trial belongs to the tracker, which saves it again on
     /// every poll: deleting or moving it would not stick.
-    fn not_running(&self, trial_id: u64) -> Result<(), String> {
+    fn not_running(&self, trial_id: u64) -> Result<(), Msg> {
         if self.tracker.current().is_some_and(|t| t.id == trial_id) {
-            return Err(
-                "現在の試行は、リセットで区切られてから消したり付け替えたりできます".into(),
-            );
+            return Err("error.currentTrialEdit".into());
         }
         Ok(())
     }
 
-    fn delete_trial(&mut self, trial_id: u64) -> Result<(), String> {
+    fn delete_trial(&mut self, trial_id: u64) -> Result<(), Msg> {
         self.not_running(trial_id)?;
         self.store.delete_trial(trial_id)?;
         self.save();
@@ -325,9 +328,9 @@ impl App {
     /// Leaves a finished trial out of the stats and the trend, or counts it
     /// again. The running trial is saved again on every poll from the
     /// tracker's copy, so the flag would not stick.
-    fn set_excluded(&mut self, trial_id: u64, excluded: bool) -> Result<(), String> {
+    fn set_excluded(&mut self, trial_id: u64, excluded: bool) -> Result<(), Msg> {
         if self.tracker.current().is_some_and(|t| t.id == trial_id) {
-            return Err("現在の試行は、リセットで区切られてから集計から外せます".into());
+            return Err("error.currentTrialExclude".into());
         }
         self.store.set_excluded(trial_id, excluded)?;
         self.save();
@@ -374,7 +377,7 @@ impl App {
         }
     }
 
-    fn reroute_trial(&mut self, trial_id: u64, route_id: &str) -> Result<(), String> {
+    fn reroute_trial(&mut self, trial_id: u64, route_id: &str) -> Result<(), Msg> {
         self.not_running(trial_id)?;
         self.store.reroute_trial(trial_id, route_id)?;
         self.save();
@@ -388,11 +391,9 @@ impl App {
 
     /// Camps of a route the running trial is on cannot change: its kills
     /// are counted against them.
-    fn reorder_route(&mut self, route_id: &str, camps: Vec<Camp>) -> Result<(), String> {
+    fn reorder_route(&mut self, route_id: &str, camps: Vec<Camp>) -> Result<(), Msg> {
         if self.running_route() == Some(route_id) {
-            return Err(
-                "いま走っている試行のルートは、別のルートを選んでから順番を直してください".into(),
-            );
+            return Err("error.reorderRunningRoute".into());
         }
         self.store.reorder_route(route_id, camps)?;
         if self.store.selected_route.as_deref() == Some(route_id) {
@@ -405,11 +406,9 @@ impl App {
     }
 
     /// The selected route and the running trial's route stay.
-    fn delete_route(&mut self, route_id: &str, with_trials: bool) -> Result<(), String> {
+    fn delete_route(&mut self, route_id: &str, with_trials: bool) -> Result<(), Msg> {
         if self.store.active_route().id == route_id || self.running_route() == Some(route_id) {
-            return Err(
-                "いま選んでいるルートは消せません。別のルートを選んでから消してください".into(),
-            );
+            return Err("error.deleteSelectedRoute".into());
         }
         self.store.delete_route(route_id, with_trials)?;
         self.save();
@@ -467,6 +466,7 @@ impl App {
             record_trials: self.store.settings.record_trials,
             awaiting_reset: self.store.settings.record_trials && self.skip,
             recording: self.recorder.status(&self.store.settings.recording),
+            language: self.store.settings.language.clone(),
         }
     }
 
@@ -487,12 +487,12 @@ impl App {
 type Shared<'a> = State<'a, Mutex<App>>;
 
 /// Runs `f` on the app and returns the snapshot after it. The error is a
-/// `String`, or a `FormError` for the commands of a form (it names the field).
-fn with_app<T, E: From<String>>(
+/// `Msg`, or a `FormError` for the commands of a form (it names the field).
+fn with_app<T, E: From<Msg>>(
     app: &Shared,
     f: impl FnOnce(&mut App) -> Result<T, E>,
 ) -> Result<Snapshot, E> {
-    let mut app = app.lock().map_err(|e| E::from(e.to_string()))?;
+    let mut app = app.lock().map_err(|e| E::from(Msg::internal(e)))?;
     f(&mut app)?;
     Ok(app.snapshot())
 }
@@ -500,18 +500,29 @@ fn with_app<T, E: From<String>>(
 /// `utc_offset_minutes`: how far the window's clock is ahead of UTC, for
 /// the stats' "today".
 #[tauri::command]
-fn get_snapshot(app: Shared, utc_offset_minutes: Option<i32>) -> Result<Snapshot, String> {
+fn get_snapshot(app: Shared, utc_offset_minutes: Option<i32>) -> Result<Snapshot, Msg> {
     with_app(&app, |a| {
         if let Some(offset) = utc_offset_minutes {
             a.utc_offset_min = offset;
         }
-        Ok(())
+        Ok::<_, Msg>(())
+    })
+}
+
+/// Sets the window's language ("ja", "en", ...; `None` follows the OS) and
+/// keeps it for the next run. Which codes exist is the window's to know.
+#[tauri::command]
+fn set_language(app: Shared, language: Option<String>) -> Result<Snapshot, Msg> {
+    with_app(&app, |a| {
+        a.store.settings.language = language;
+        a.save();
+        Ok::<_, Msg>(())
     })
 }
 
 /// Sets what the stats count and keeps it for the next run.
 #[tauri::command]
-fn set_stats_filter(app: Shared, filter: StatsFilter) -> Result<Snapshot, String> {
+fn set_stats_filter(app: Shared, filter: StatsFilter) -> Result<Snapshot, Msg> {
     with_app(&app, |a| {
         a.store.settings.stats = filter;
         a.save();
@@ -521,10 +532,10 @@ fn set_stats_filter(app: Shared, filter: StatsFilter) -> Result<Snapshot, String
 
 /// Sets what the trend shows and keeps it for the next run.
 #[tauri::command]
-fn set_trend_filter(app: Shared, filter: TrendFilter) -> Result<Snapshot, String> {
+fn set_trend_filter(app: Shared, filter: TrendFilter) -> Result<Snapshot, Msg> {
     with_app(&app, |a| {
         if filter.n == 0 {
-            return Err("比べる回数は 1 以上にしてください".into());
+            return Err("error.trendCount".into());
         }
         a.store.settings.trend = filter;
         a.save();
@@ -535,13 +546,13 @@ fn set_trend_filter(app: Shared, filter: TrendFilter) -> Result<Snapshot, String
 /// Leaves a finished trial out of the stats and the trend, or counts it
 /// again (see `App::set_excluded`). It stays in the history.
 #[tauri::command]
-fn set_trial_excluded(app: Shared, trial_id: u64, excluded: bool) -> Result<Snapshot, String> {
+fn set_trial_excluded(app: Shared, trial_id: u64, excluded: bool) -> Result<Snapshot, Msg> {
     with_app(&app, |a| a.set_excluded(trial_id, excluded))
 }
 
 /// Turns trials on or off (see `App::set_record_trials`).
 #[tauri::command]
-fn set_record_trials(app: Shared, enabled: bool) -> Result<Snapshot, String> {
+fn set_record_trials(app: Shared, enabled: bool) -> Result<Snapshot, Msg> {
     with_app(&app, |a| {
         a.set_record_trials(enabled);
         Ok(())
@@ -551,7 +562,7 @@ fn set_record_trials(app: Shared, enabled: bool) -> Result<Snapshot, String> {
 /// Turns recording on or off and keeps it for the next run. Turning it off
 /// finishes the recording being made.
 #[tauri::command]
-fn set_recording(app: Shared, enabled: bool) -> Result<Snapshot, String> {
+fn set_recording(app: Shared, enabled: bool) -> Result<Snapshot, Msg> {
     with_app(&app, |a| {
         a.store.settings.recording.enabled = enabled;
         if !enabled {
@@ -563,9 +574,9 @@ fn set_recording(app: Shared, enabled: bool) -> Result<Snapshot, String> {
 }
 
 #[tauri::command]
-fn select_route(app: Shared, route_id: String) -> Result<Snapshot, String> {
+fn select_route(app: Shared, route_id: String) -> Result<Snapshot, Msg> {
     with_app(&app, |a| {
-        let route = a.store.route(&route_id).ok_or("ルートが見つかりません")?;
+        let route = a.store.route(&route_id).ok_or("error.routeNotFound")?;
         a.select_route(route);
         Ok(())
     })
@@ -576,16 +587,10 @@ fn save_route(app: Shared, name: String, camps: Vec<Camp>) -> Result<Snapshot, F
     with_app(&app, |a| {
         let name = name.trim().to_string();
         if camps.is_empty() {
-            return Err(FormError::at(
-                Field::RouteCamps,
-                "キャンプを回る順に 1 つ以上押してください",
-            ));
+            return Err(FormError::at(Field::RouteCamps, "error.routeCampsPress"));
         }
         if name.is_empty() {
-            return Err(FormError::at(
-                Field::RouteName,
-                "ルートの名前を入れてください",
-            ));
+            return Err(FormError::at(Field::RouteName, "error.routeNameRequired"));
         }
         let route = Route {
             id: format!("custom-{}", now_ms()),
@@ -601,7 +606,7 @@ fn save_route(app: Shared, name: String, camps: Vec<Camp>) -> Result<Snapshot, F
 
 /// Renames a user-made route; always allowed.
 #[tauri::command]
-fn rename_route(app: Shared, route_id: String, name: String) -> Result<Snapshot, String> {
+fn rename_route(app: Shared, route_id: String, name: String) -> Result<Snapshot, Msg> {
     with_app(&app, |a| {
         a.store.rename_route(&route_id, &name)?;
         a.save();
@@ -611,19 +616,19 @@ fn rename_route(app: Shared, route_id: String, name: String) -> Result<Snapshot,
 
 /// Replaces a user-made route's camps while nothing uses it.
 #[tauri::command]
-fn reorder_route(app: Shared, route_id: String, camps: Vec<Camp>) -> Result<Snapshot, String> {
+fn reorder_route(app: Shared, route_id: String, camps: Vec<Camp>) -> Result<Snapshot, Msg> {
     with_app(&app, |a| a.reorder_route(&route_id, camps))
 }
 
 /// Deletes a user-made route, with its trials when `with_trials`. A route
 /// with a reference stays. Recordings are never touched.
 #[tauri::command]
-fn delete_route(app: Shared, route_id: String, with_trials: bool) -> Result<Snapshot, String> {
+fn delete_route(app: Shared, route_id: String, with_trials: bool) -> Result<Snapshot, Msg> {
     with_app(&app, |a| a.delete_route(&route_id, with_trials))
 }
 
 #[tauri::command]
-fn select_reference(app: Shared, reference_id: Option<String>) -> Result<Snapshot, String> {
+fn select_reference(app: Shared, reference_id: Option<String>) -> Result<Snapshot, Msg> {
     with_app(&app, |a| {
         a.store.selected_reference = reference_id;
         a.save();
@@ -659,7 +664,7 @@ fn save_reference(app: Shared, form: ReferenceForm) -> Result<Snapshot, FormErro
     with_app(&app, |a| {
         let route = a.store.active_route();
         if form.times.len() != route.camps.len() {
-            return Err("キャンプの数だけ時刻を入れてください".into());
+            return Err("error.timesPerCamp".into());
         }
         let (kills, fight_starts) = parse_reference_times(&form.times, &form.starts)?;
         let (video_url, video_anchor) = parse_reference_video(&form.video_url, &form.video_anchor)?;
@@ -681,21 +686,21 @@ fn save_reference(app: Shared, form: ReferenceForm) -> Result<Snapshot, FormErro
 
 /// Turns a completed trial into a reference for its route and selects it.
 #[tauri::command]
-fn reference_from_trial(app: Shared, trial_id: u64, name: String) -> Result<Snapshot, String> {
+fn reference_from_trial(app: Shared, trial_id: u64, name: String) -> Result<Snapshot, Msg> {
     with_app(&app, |a| {
         let trial = a
             .store
             .trials
             .iter()
             .find(|t| t.id == trial_id)
-            .ok_or("試行が見つかりません")?;
+            .ok_or("error.trialNotFound")?;
         let camps = a.store.route(&trial.route_id).map(|r| r.camps);
         if camps.is_some_and(|c| trial.spawned_kills(&c) < trial.kills.len()) {
-            return Err("キャンプが湧く前の撃破がある試行はお手本にできません".into());
+            return Err("error.referenceEarlyKill".into());
         }
         let reference = trial
             .to_reference(format!("ref-{}", now_ms()), reference_name(&name))
-            .ok_or("お手本にできるのは完走した試行だけです")?;
+            .ok_or("error.referenceNotCompleted")?;
         a.add_reference(reference);
         Ok(())
     })
@@ -721,7 +726,7 @@ fn update_reference(app: Shared, id: String, form: ReferenceForm) -> Result<Snap
 }
 
 #[tauri::command]
-fn delete_reference(app: Shared, reference_id: String) -> Result<Snapshot, String> {
+fn delete_reference(app: Shared, reference_id: String) -> Result<Snapshot, Msg> {
     with_app(&app, |a| {
         a.store.references.retain(|r| r.id != reference_id);
         if a.store.selected_reference.as_deref() == Some(&reference_id) {
@@ -740,46 +745,46 @@ fn open_reference_video(
     app: Shared,
     reference_id: String,
     at: f64,
-) -> Result<(), String> {
+) -> Result<(), Msg> {
     let url = {
-        let app = app.lock().map_err(|e| e.to_string())?;
+        let app = app.lock().map_err(Msg::internal)?;
         let reference = app
             .store
             .references
             .iter()
             .find(|r| r.id == reference_id)
-            .ok_or("お手本が見つかりません")?;
+            .ok_or("error.referenceNotFound")?;
         let id = youtube_video_id(
             reference
                 .video_url
                 .as_deref()
-                .ok_or("お手本に動画がありません")?,
+                .ok_or("error.referenceNoVideo")?,
         )?;
         youtube_url_at(&id, at)
     };
     handle
         .opener()
         .open_url(url, None::<&str>)
-        .map_err(|e| format!("ブラウザで開けませんでした: {e}"))
+        .map_err(|e| Msg::new("error.openBrowser").with("detail", e.to_string()))
 }
 
 /// Deletes a finished trial from the history and the stats. Its recording
 /// and any reference made from it stay.
 #[tauri::command]
-fn delete_trial(app: Shared, trial_id: u64) -> Result<Snapshot, String> {
+fn delete_trial(app: Shared, trial_id: u64) -> Result<Snapshot, Msg> {
     with_app(&app, |a| a.delete_trial(trial_id))
 }
 
 /// Files a finished trial under another route, keeping the order of its
 /// kills: its camps are renamed in the new route's order.
 #[tauri::command]
-fn reroute_trial(app: Shared, trial_id: u64, route_id: String) -> Result<Snapshot, String> {
+fn reroute_trial(app: Shared, trial_id: u64, route_id: String) -> Result<Snapshot, Msg> {
     with_app(&app, |a| a.reroute_trial(trial_id, &route_id))
 }
 
 /// A trial that is not recorded has no splits to change.
 #[tauri::command]
-fn manual_split(app: Shared) -> Result<Snapshot, String> {
+fn manual_split(app: Shared) -> Result<Snapshot, Msg> {
     with_app(&app, |a| {
         if a.tracked().is_some() {
             a.tracker.manual_split();
@@ -790,7 +795,7 @@ fn manual_split(app: Shared) -> Result<Snapshot, String> {
 }
 
 #[tauri::command]
-fn undo_split(app: Shared) -> Result<Snapshot, String> {
+fn undo_split(app: Shared) -> Result<Snapshot, Msg> {
     with_app(&app, |a| {
         if a.tracked().is_some() {
             a.tracker.undo();
@@ -857,6 +862,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_snapshot,
+            set_language,
             set_stats_filter,
             set_trend_filter,
             set_trial_excluded,

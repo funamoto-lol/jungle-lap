@@ -1,28 +1,10 @@
 // The page's error band (DESIGN.md「エラー」): what was being done, why it
-// failed and what to do, said to the user in the polite form.
-
-/** What each command was trying to do, for the band's first words. */
-const ACTIONS: Record<string, string> = {
-  save_reference: "お手本を保存できませんでした",
-  update_reference: "お手本を直せませんでした",
-  reference_from_trial: "試行からお手本を作れませんでした",
-  delete_reference: "お手本を消せませんでした",
-  save_route: "ルートを保存できませんでした",
-  rename_route: "ルートの名前を変えられませんでした",
-  reorder_route: "ルートの順番を直せませんでした",
-  delete_route: "ルートを消せませんでした",
-  delete_trial: "試行を消せませんでした",
-  reroute_trial: "試行のルートを付け替えられませんでした",
-  set_trial_excluded: "集計に入れるかを切り替えられませんでした",
-  manual_split: "手動で区切れませんでした",
-  undo_split: "区切りを取り消せませんでした",
-  set_trend_filter: "推移の絞り込みを変えられませんでした",
-  set_stats_filter: "集計の絞り込みを変えられませんでした",
-  select_route: "ルートを選べませんでした",
-  select_reference: "お手本を選べませんでした",
-  set_record_trials: "記録を切り替えられませんでした",
-  set_recording: "録画を切り替えられませんでした",
-};
+// failed and what to do, said to the user in the polite form. The backend
+// sends a message key with values (`Msg` in src-tauri/src/msg.rs); the words
+// are in src/i18n/.
+import { hasKey, t, translate, type Params } from "./i18n/index.ts";
+import { clock } from "./splits.ts";
+import { describeUse, type RouteUse } from "./routeedit.ts";
 
 /**
  * The form field a refused input is in. Mirrors `Field` in
@@ -32,26 +14,64 @@ export type Field =
   | { kind: "kill" | "start"; index: number }
   | { kind: "video_url" | "video_anchor" | "route_name" | "route_camps" };
 
+/** A backend message (`Msg`): a key of src/i18n/ and the values for it. */
+export type BackendMessage = { key: string; params?: Record<string, unknown> };
+
+function isMessage(value: unknown): value is BackendMessage {
+  return value !== null && typeof value === "object" && typeof (value as BackendMessage).key === "string";
+}
+
+/** The values of a backend message written for the window. */
+function params(raw: Record<string, unknown> = {}): Params {
+  const out: Params = {};
+  for (const [name, value] of Object.entries(raw)) {
+    if (name === "uses") out[name] = describeUse(value as RouteUse);
+    else if (name === "time" && typeof value === "number") out[name] = clock(value);
+    else if (isMessage(value)) out[name] = messageText(value);
+    else if (typeof value === "number" || typeof value === "string") out[name] = value;
+    else out[name] = String(value);
+  }
+  return out;
+}
+
+/**
+ * A backend message in the language shown. A value `detail` the text has
+ * no place for (the OS's words behind a capture error) follows after a colon.
+ */
+export function messageText(message: BackendMessage): string {
+  const values = params(message.params);
+  const text = translate(message.key, values);
+  // Without values the text keeps its `{detail}`, if it has one.
+  if (values.detail !== undefined && hasKey(message.key) && !translate(message.key).includes("{detail}")) {
+    return t("error.detail", { text, detail: values.detail });
+  }
+  return text;
+}
+
 /**
  * The backend's reason and, for a form's command (a `FormError`), the field
- * it is about. Other commands fail with a plain string.
+ * it is about. Other commands fail with a message alone.
  */
 export function errorParts(error: unknown): { reason: string; field: Field | null } {
+  if (isMessage(error)) return { reason: messageText(error).trim(), field: null };
   if (error !== null && typeof error === "object" && "message" in error) {
     const { message, field } = error as { message: unknown; field?: Field | null };
-    return { reason: String(message).trim(), field: field ?? null };
+    const reason = isMessage(message) ? messageText(message) : String(message);
+    return { reason: reason.trim(), field: field ?? null };
   }
   return { reason: String(error).replace(/^Error:\s*/, "").trim(), field: null };
 }
 
 /**
- * "お手本を保存できませんでした。「1:6x.2」は時刻として読めません（例: 1:42.3）".
+ * "お手本を保存できませんでした。「1:6x」は時刻として読めません（例: 1:42）".
  * The reason from the backend already says what to do; a reason without its
  * own full stop gets one.
  */
 export function errorMessage(command: string, error: unknown): string {
-  const action = ACTIONS[command] ?? "操作できませんでした";
+  const actionKey = `action.${command}`;
+  const action = hasKey(actionKey) ? translate(actionKey) : t("action.unknown");
   const { reason } = errorParts(error);
-  if (!reason) return `${action}。もう一度試してください。`;
-  return `${action}。${reason}${/[。）)]$/.test(reason) ? "" : "。"}`;
+  if (!reason) return t("error.band.retry", { action });
+  const ended = /[。）).!?]$/.test(reason);
+  return t("error.band", { action, reason: ended ? reason : reason + t("punct.end") });
 }

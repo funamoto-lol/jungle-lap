@@ -9,6 +9,7 @@ use crate::model::{
     Camp, FormError, Reference, Route, Trial, TrialStatus, builtin_routes, manual_sources,
     parse_champion, parse_reference_times, parse_reference_video,
 };
+use crate::msg::Msg;
 use crate::stats::StatsFilter;
 use crate::tracker::DetectConfig;
 use crate::trend::TrendFilter;
@@ -26,6 +27,9 @@ pub struct Settings {
     pub record_trials: bool,
     /// Whether and how the game is recorded, while trials are.
     pub recording: RecordSettings,
+    /// The window's language as chosen ("ja", "en", ...), `None` to follow
+    /// the OS. Only the window knows which languages there are (src/i18n/).
+    pub language: Option<String>,
 }
 
 impl Default for Settings {
@@ -36,6 +40,7 @@ impl Default for Settings {
             trend: TrendFilter::default(),
             record_trials: true,
             recording: RecordSettings::default(),
+            language: None,
         }
     }
 }
@@ -54,17 +59,13 @@ impl RouteUse {
         self.trials == 0 && self.references.is_empty()
     }
 
-    /// "試行 3 件、お手本「A」" for the messages.
-    pub fn describe(&self) -> String {
-        let mut parts = Vec::new();
-        if self.trials > 0 {
-            parts.push(format!("試行 {} 件", self.trials));
-        }
-        if !self.references.is_empty() {
-            let names: String = self.references.iter().map(|n| format!("「{n}」")).collect();
-            parts.push(format!("お手本{names}"));
-        }
-        parts.join("、")
+    /// `msg` saying what uses the route; the window writes it out
+    /// ("試行 3 件、お手本「A」", `describeUse` in src/routeedit.ts).
+    fn said_in(&self, msg: &'static str) -> Msg {
+        Msg::new(msg).with(
+            "uses",
+            serde_json::to_value(self).expect("a route use serializes"),
+        )
     }
 }
 
@@ -181,13 +182,13 @@ impl Store {
             .references
             .iter()
             .position(|r| r.id == id)
-            .ok_or("お手本が見つかりません")?;
+            .ok_or("error.referenceNotFound")?;
         let camps = self
             .route(&self.references[index].route_id)
-            .ok_or("お手本のルートが見つかりません")?
+            .ok_or("error.referenceRouteNotFound")?
             .camps;
         if times.len() != camps.len() {
-            return Err("キャンプの数だけ時刻を入れてください".into());
+            return Err("error.timesPerCamp".into());
         }
         let (kills, fight_starts) = parse_reference_times(times, starts)?;
         let (video_url, video_anchor) = parse_reference_video(video.0, video.1)?;
@@ -218,39 +219,39 @@ impl Store {
 
     /// Removes a trial. References made from it keep their own copy of its
     /// times, and its recording is never touched.
-    pub fn delete_trial(&mut self, id: u64) -> Result<(), String> {
+    pub fn delete_trial(&mut self, id: u64) -> Result<(), Msg> {
         let index = self
             .trials
             .iter()
             .position(|t| t.id == id)
-            .ok_or("試行が見つかりません")?;
+            .ok_or("error.trialNotFound")?;
         self.trials.remove(index);
         Ok(())
     }
 
     /// Leaves a trial out of the stats and the trend, or counts it again.
-    pub fn set_excluded(&mut self, id: u64, excluded: bool) -> Result<(), String> {
+    pub fn set_excluded(&mut self, id: u64, excluded: bool) -> Result<(), Msg> {
         let trial = self
             .trials
             .iter_mut()
             .find(|t| t.id == id)
-            .ok_or("試行が見つかりません")?;
+            .ok_or("error.trialNotFound")?;
         trial.excluded = excluded;
         Ok(())
     }
 
     /// Files a trial under another route (see `Trial::fits_route`).
-    pub fn reroute_trial(&mut self, id: u64, route_id: &str) -> Result<(), String> {
+    pub fn reroute_trial(&mut self, id: u64, route_id: &str) -> Result<(), Msg> {
         let camps = self
             .route(route_id)
-            .ok_or("ルートが見つかりません")?
+            .ok_or("error.routeNotFound")?
             .camps
             .len();
         let trial = self
             .trials
             .iter_mut()
             .find(|t| t.id == id)
-            .ok_or("試行が見つかりません")?;
+            .ok_or("error.trialNotFound")?;
         trial.fits_route(camps)?;
         trial.route_id = route_id.to_string();
         Ok(())
@@ -280,23 +281,23 @@ impl Store {
     }
 
     /// The index of a user-made route. Built-in presets cannot be changed.
-    fn custom_route_index(&self, id: &str) -> Result<usize, String> {
+    fn custom_route_index(&self, id: &str) -> Result<usize, Msg> {
         if builtin_routes().iter().any(|r| r.id == id) {
-            return Err("組み込みのルートは変えられません".into());
+            return Err("error.builtinRoute".into());
         }
         self.routes
             .iter()
             .position(|r| r.id == id)
-            .ok_or_else(|| "ルートが見つかりません".into())
+            .ok_or_else(|| "error.routeNotFound".into())
     }
 
     /// Renames a user-made route. Trials and references keep it by id, so
     /// this is always allowed.
-    pub fn rename_route(&mut self, id: &str, name: &str) -> Result<(), String> {
+    pub fn rename_route(&mut self, id: &str, name: &str) -> Result<(), Msg> {
         let index = self.custom_route_index(id)?;
         let name = name.trim();
         if name.is_empty() {
-            return Err("ルート名を入れてください".into());
+            return Err("error.routeNameMissing".into());
         }
         self.routes[index].name = name.to_string();
         Ok(())
@@ -304,17 +305,14 @@ impl Store {
 
     /// Replaces a user-made route's camps. Trials and references keep kills,
     /// hits and marks by camp index, so a route anything uses keeps its camps.
-    pub fn reorder_route(&mut self, id: &str, camps: Vec<Camp>) -> Result<(), String> {
+    pub fn reorder_route(&mut self, id: &str, camps: Vec<Camp>) -> Result<(), Msg> {
         let index = self.custom_route_index(id)?;
         if camps.is_empty() {
-            return Err("キャンプを 1 つ以上入れてください".into());
+            return Err("error.routeCampsMissing".into());
         }
         let used = self.route_use(id);
         if !used.is_empty() {
-            return Err(format!(
-                "{}が使っているので、キャンプの順番を直せません。名前だけなら変えられます",
-                used.describe()
-            ));
+            return Err(used.said_in("error.reorderUsedRoute"));
         }
         self.routes[index].camps = camps;
         Ok(())
@@ -323,20 +321,14 @@ impl Store {
     /// Deletes a user-made route. Its trials go with it only when
     /// `with_trials` is set; a reference on it always stops the delete, since
     /// references are typed in by hand. Recordings are never touched.
-    pub fn delete_route(&mut self, id: &str, with_trials: bool) -> Result<(), String> {
+    pub fn delete_route(&mut self, id: &str, with_trials: bool) -> Result<(), Msg> {
         let index = self.custom_route_index(id)?;
         let used = self.route_use(id);
         if !used.references.is_empty() {
-            return Err(format!(
-                "{}が使っているので消せません。お手本を先に消すか、別のルートで作り直してください",
-                RouteUse { trials: 0, ..used }.describe()
-            ));
+            return Err(RouteUse { trials: 0, ..used }.said_in("error.deleteRouteWithReferences"));
         }
         if used.trials > 0 && !with_trials {
-            return Err(format!(
-                "{}が使っているので消せません。試行を別のルートへ移すか、試行ごと消してください",
-                used.describe()
-            ));
+            return Err(used.said_in("error.deleteRouteWithTrials"));
         }
         self.trials.retain(|t| t.route_id != id);
         self.routes.remove(index);
@@ -598,17 +590,17 @@ mod tests {
         let late_start = texts(&["1:30", "", "", "", "", ""]);
         assert_eq!(
             store.update_reference("gone", "x".into(), "", &times, &blank, NO_VIDEO),
-            Err("お手本が見つかりません".into())
+            Err("error.referenceNotFound".into())
         );
         assert_eq!(
             store.update_reference("ref-1", "x".into(), "", &times[..5], &blank[..5], NO_VIDEO),
-            Err("キャンプの数だけ時刻を入れてください".into())
+            Err("error.timesPerCamp".into())
         );
         assert_eq!(
             store.update_reference("ref-1", "x".into(), "", &times, &late_start, NO_VIDEO),
             Err(FormError::at(
                 crate::model::Field::Start { index: 0 },
-                "このキャンプの撃破より前の時刻にしてください"
+                "error.startAfterKill"
             ))
         );
         assert_eq!(store, before);
@@ -810,11 +802,11 @@ mod tests {
         }
         assert_eq!(
             store.reroute_trial(8, "blue-6"),
-            Err("試行が見つかりません".into())
+            Err("error.trialNotFound".into())
         );
         assert_eq!(
             store.reroute_trial(7, "gone"),
-            Err("ルートが見つかりません".into())
+            Err("error.routeNotFound".into())
         );
         assert_eq!(store, before);
 
@@ -850,7 +842,7 @@ mod tests {
         assert_eq!(store.trials[0].id, 1);
         assert_eq!(store.references, [reference]);
         assert_eq!(store.selected_reference.as_deref(), Some("ref-7"));
-        assert_eq!(store.delete_trial(7), Err("試行が見つかりません".into()));
+        assert_eq!(store.delete_trial(7), Err("error.trialNotFound".into()));
     }
 
     #[test]
@@ -916,16 +908,24 @@ mod tests {
         assert_eq!(store.trials.len(), 3);
         assert_eq!(
             store.rename_route("mine", " "),
-            Err("ルート名を入れてください".into())
+            Err("error.routeNameMissing".into())
         );
         assert_eq!(
             store.rename_route("red-6", "x"),
-            Err("組み込みのルートは変えられません".into())
+            Err("error.builtinRoute".into())
         );
         assert_eq!(
             store.rename_route("gone", "x"),
-            Err("ルートが見つかりません".into())
+            Err("error.routeNotFound".into())
         );
+    }
+
+    /// `key` with what uses route `id`, as the window gets it.
+    fn used(key: &'static str, id: &str, trials: usize, references: &[&str]) -> Msg {
+        Msg::new(key).with(
+            "uses",
+            serde_json::json!({"route_id": id, "trials": trials, "references": references}),
+        )
     }
 
     #[test]
@@ -935,10 +935,7 @@ mod tests {
         let before = store.clone();
         assert_eq!(
             store.reorder_route("mine", vec![Gromp, Blue]),
-            Err(
-                "試行 2 件が使っているので、キャンプの順番を直せません。名前だけなら変えられます"
-                    .into()
-            )
+            Err(used("error.reorderUsedRoute", "mine", 2, &[]))
         );
         assert!(store.reorder_route("blue-6", vec![Gromp]).is_err());
         store.references.push(Reference {
@@ -948,7 +945,7 @@ mod tests {
         });
         assert_eq!(
             store.reorder_route("other", vec![Krugs, Red]),
-            Err("お手本「プロ」が使っているので、キャンプの順番を直せません。名前だけなら変えられます".into())
+            Err(used("error.reorderUsedRoute", "other", 0, &["プロ"]))
         );
         store.references.clear();
         assert_eq!(store, before);
@@ -967,7 +964,7 @@ mod tests {
         let before = store.clone();
         assert_eq!(
             store.delete_route("mine", false),
-            Err("試行 2 件が使っているので消せません。試行を別のルートへ移すか、試行ごと消してください".into())
+            Err(used("error.deleteRouteWithTrials", "mine", 2, &[]))
         );
         assert_eq!(store, before);
         store.delete_route("mine", true).unwrap();
@@ -992,13 +989,14 @@ mod tests {
         let before = store.clone();
         assert_eq!(
             store.delete_route("mine", true),
-            Err("お手本「プロ」が使っているので消せません。お手本を先に消すか、別のルートで作り直してください".into())
+            Err(used(
+                "error.deleteRouteWithReferences",
+                "mine",
+                0,
+                &["プロ"]
+            ))
         );
         assert_eq!(store, before);
-        assert_eq!(
-            store.route_use("mine").describe(),
-            "試行 2 件、お手本「プロ」"
-        );
     }
 
     #[test]

@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+use crate::msg::Msg;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Camp {
@@ -203,7 +205,7 @@ impl Trial {
         game_time: f64,
         next: bool,
         camps: usize,
-    ) -> Result<usize, String> {
+    ) -> Result<usize, Msg> {
         let seg = self.segment_of(game_time);
         let started_before =
             kind == MarkKind::AttackStart && self.mark(kind, seg).is_some_and(|t| t < game_time);
@@ -213,7 +215,7 @@ impl Trial {
             seg
         };
         if camp >= camps {
-            return Err("最後のキャンプの次はありません".into());
+            return Err("error.noCampAfterLast".into());
         }
         let marks = std::mem::take(&mut self.marks);
         self.marks = marks
@@ -282,20 +284,18 @@ impl Trial {
     /// hits and marks are kept by camp index, so moving keeps their order and
     /// only renames the camps. Nothing may fall off the end, and a completed
     /// trial needs the same number of camps so that it stays completed.
-    pub fn fits_route(&self, camps: usize) -> Result<(), String> {
+    pub fn fits_route(&self, camps: usize) -> Result<(), Msg> {
         let kills = self.kills.len();
         if self.status == TrialStatus::Completed && kills != camps {
-            return Err(format!(
-                "完走した試行は、キャンプ数が同じ（{kills}）ルートにだけ付け替えられます"
-            ));
+            return Err(Msg::new("error.rerouteCompletedCamps").with("kills", kills));
         }
         if kills > camps {
-            return Err(format!(
-                "撃破が {kills} 件あるので、キャンプが {camps} のルートには付け替えられません"
-            ));
+            return Err(Msg::new("error.rerouteTooManyKills")
+                .with("kills", kills)
+                .with("camps", camps));
         }
         if self.marks.iter().any(|m| self.camp_of(m) >= camps) {
-            return Err("印を付けたキャンプが新しいルートにないので付け替えられません".into());
+            return Err("error.rerouteMarkOutside".into());
         }
         Ok(())
     }
@@ -368,14 +368,14 @@ pub enum Field {
 
 /// Why a form was refused, and the field it is about when it is one field.
 /// The message reads on its own under that field, so it does not name it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct FormError {
-    pub message: String,
+    pub message: Msg,
     pub field: Option<Field>,
 }
 
 impl FormError {
-    pub fn at(field: Field, message: impl Into<String>) -> Self {
+    pub fn at(field: Field, message: impl Into<Msg>) -> Self {
         Self {
             message: message.into(),
             field: Some(field),
@@ -383,8 +383,8 @@ impl FormError {
     }
 }
 
-impl From<String> for FormError {
-    fn from(message: String) -> Self {
+impl From<Msg> for FormError {
+    fn from(message: Msg) -> Self {
         Self {
             message,
             field: None,
@@ -392,23 +392,17 @@ impl From<String> for FormError {
     }
 }
 
-impl From<&str> for FormError {
-    fn from(message: &str) -> Self {
-        message.to_string().into()
+impl From<&'static str> for FormError {
+    fn from(key: &'static str) -> Self {
+        Msg::new(key).into()
     }
 }
 
-/// Seconds as a game clock, "1:42.3" (DESIGN.md「時刻と数字の書き方」).
-fn clock_text(seconds: f64) -> String {
-    let tenths = (seconds * 10.0).round() as u64;
-    format!("{}:{:02}.{}", tenths / 600, tenths / 10 % 60, tenths % 10)
-}
-
 /// Parses "1:42.3", "01:42", or "102.3" into seconds.
-pub fn parse_clock(text: &str) -> Result<f64, String> {
+pub fn parse_clock(text: &str) -> Result<f64, Msg> {
     let text = text.trim();
-    // The value as typed, in 「」 (not Rust's debug quotes), as DESIGN.md「エラー」.
-    let bad = || format!("「{text}」は時刻として読めません（例: 1:42.3）");
+    // The value as typed; the window puts it in 「」 (DESIGN.md「エラー」).
+    let bad = || Msg::new("error.badClock").with("text", text);
     let seconds = match text.split_once(':') {
         Some((m, s)) => {
             let m: u32 = m.parse().map_err(|_| bad())?;
@@ -434,24 +428,28 @@ pub fn parse_reference_times(
     starts: &[String],
 ) -> Result<(Vec<f64>, Vec<Option<f64>>), FormError> {
     if starts.len() != kills.len() {
-        return Err("キャンプの数だけ時刻を入れてください".into());
+        return Err("error.timesPerCamp".into());
     }
     // Each error is about one field: which camp (in the form's order) and
     // which time.
     let kills = kills
         .iter()
         .enumerate()
-        .map(|(i, t)| parse_clock(t).map_err(|e| FormError::at(Field::Kill { index: i }, e)))
+        .map(|(i, t)| {
+            // The form no longer lets the browser refuse an empty field, so
+            // an empty kill is said in the app's own words, under its field.
+            if t.trim().is_empty() {
+                return Err(FormError::at(Field::Kill { index: i }, "error.killMissing"));
+            }
+            parse_clock(t).map_err(|e| FormError::at(Field::Kill { index: i }, e))
+        })
         .collect::<Result<Vec<_>, _>>()?;
     // The later field is marked, but the typo may be in the earlier one: the
     // line says the earlier value, so either can be seen to be the wrong one.
     if let Some(i) = kills.windows(2).position(|w| w[1] <= w[0]) {
         return Err(FormError::at(
             Field::Kill { index: i + 1 },
-            format!(
-                "前のキャンプの撃破（{}）より後の時刻にしてください",
-                clock_text(kills[i])
-            ),
+            Msg::new("error.killBeforePrevious").with("time", kills[i]),
         ));
     }
     let starts = starts
@@ -471,7 +469,7 @@ pub fn parse_reference_times(
     {
         return Err(FormError::at(
             Field::Start { index: i },
-            "このキャンプの撃破より前の時刻にしてください",
+            "error.startAfterKill",
         ));
     }
     Ok((kills, starts))
@@ -498,13 +496,9 @@ fn is_video_id(id: &str) -> bool {
 /// `youtu.be/<id>`, `youtube.com/{embed,shorts,live}/<id>` or
 /// `youtube-nocookie.com/embed/<id>`, with or without `https://`. Any other
 /// host, a user or port in the URL, or a malformed id is an error.
-pub fn youtube_video_id(url: &str) -> Result<String, String> {
+pub fn youtube_video_id(url: &str) -> Result<String, Msg> {
     let url = url.trim();
-    let bad = || {
-        format!(
-            "「{url}」は YouTube の動画の URL として読めません（例: https://www.youtube.com/watch?v=xxxxxxxxxxx）"
-        )
-    };
+    let bad = || Msg::new("error.badYoutubeUrl").with("url", url);
     let scheme = url.find("://").map_or(0, |i| i + 3);
     let rest = match url[..scheme].to_ascii_lowercase().as_str() {
         "" | "https://" | "http://" => &url[scheme..],
@@ -557,9 +551,9 @@ pub fn youtube_url_at(id: &str, seconds: f64) -> String {
 
 /// Parses a video time: "1:02:03", "62:03", "95.5", or any of these after a
 /// "-" (the video starts after the trial's 0:00).
-pub fn parse_video_time(text: &str) -> Result<f64, String> {
+pub fn parse_video_time(text: &str) -> Result<f64, Msg> {
     let text = text.trim();
-    let bad = || format!("「{text}」は動画の時刻として読めません（例: 1:02:03、3:15、-0:05）");
+    let bad = || Msg::new("error.badVideoTime").with("text", text);
     let (sign, body) = match text.strip_prefix('-') {
         Some(body) => (-1.0, body.trim()),
         None => (1.0, text),
@@ -593,7 +587,7 @@ pub fn parse_reference_video(
     if anchor.trim().is_empty() {
         return Err(FormError::at(
             Field::VideoAnchor,
-            "最初のキャンプを殴り始めた場面が動画の何秒かを入れてください",
+            "error.videoAnchorMissing",
         ));
     }
     let anchor = parse_video_time(anchor).map_err(|e| FormError::at(Field::VideoAnchor, e))?;
@@ -897,14 +891,14 @@ mod tests {
             parse_reference_times(&strings(&["1:20", "1:40", "1:6x.2"]), &blank),
             Err(FormError::at(
                 Field::Kill { index: 2 },
-                "「1:6x.2」は時刻として読めません（例: 1:42.3）"
+                Msg::new("error.badClock").with("text", "1:6x.2")
             ))
         );
         assert_eq!(
             parse_reference_times(&strings(&["1:20"]), &strings(&["x"])),
             Err(FormError::at(
                 Field::Start { index: 0 },
-                "「x」は時刻として読めません（例: 1:42.3）"
+                Msg::new("error.badClock").with("text", "x")
             ))
         );
         // Out of order: the kill that is not after the one before it.
@@ -912,17 +906,20 @@ mod tests {
             parse_reference_times(&strings(&["1:20", "1:40", "1:30"]), &blank),
             Err(FormError::at(
                 Field::Kill { index: 2 },
-                "前のキャンプの撃破（1:40.0）より後の時刻にしてください"
+                Msg::new("error.killBeforePrevious").with("time", 100.0)
             ))
         );
-        assert_eq!(clock_text(59.96), "1:00.0");
-        assert_eq!(clock_text(166.0), "2:46.0");
         assert_eq!(
             parse_reference_times(&strings(&["1:20", "1:40"]), &strings(&["", "1:41"])),
             Err(FormError::at(
                 Field::Start { index: 1 },
-                "このキャンプの撃破より前の時刻にしてください"
+                "error.startAfterKill"
             ))
+        );
+        // An empty kill asks for one, under its field.
+        assert_eq!(
+            parse_reference_times(&strings(&["1:20", " ", "1:40"]), &blank),
+            Err(FormError::at(Field::Kill { index: 1 }, "error.killMissing"))
         );
         // A count that does not match the route is no one field.
         assert_eq!(
@@ -952,16 +949,16 @@ mod tests {
     fn form_errors_reach_the_page_as_message_and_field() {
         let json = |e: &FormError| serde_json::to_string(e).unwrap();
         assert_eq!(
-            json(&FormError::at(Field::Kill { index: 2 }, "m")),
-            r#"{"message":"m","field":{"kind":"kill","index":2}}"#
+            json(&FormError::at(Field::Kill { index: 2 }, "error.m")),
+            r#"{"message":{"key":"error.m"},"field":{"kind":"kill","index":2}}"#
         );
         assert_eq!(
-            json(&FormError::at(Field::VideoUrl, "m")),
-            r#"{"message":"m","field":{"kind":"video_url"}}"#
+            json(&FormError::at(Field::VideoUrl, "error.m")),
+            r#"{"message":{"key":"error.m"},"field":{"kind":"video_url"}}"#
         );
         assert_eq!(
-            json(&FormError::from("m")),
-            r#"{"message":"m","field":null}"#
+            json(&FormError::from("error.m")),
+            r#"{"message":{"key":"error.m"},"field":null}"#
         );
     }
 

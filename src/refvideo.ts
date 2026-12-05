@@ -3,6 +3,7 @@
 // `offset` is the video second at that start. A reference stores the video
 // second of its anchor instead (`video_anchor` in src-tauri/src/model.rs).
 import type { Camp, Loss, SplitRow } from "./splits.ts";
+import { t } from "./i18n/index.ts";
 
 /** When `camp` first spawns, as `Camp::first_spawn` in src-tauri/src/model.rs. */
 export function firstSpawn(camp: Camp): number {
@@ -37,12 +38,11 @@ export function anchorLabel(
   name: string,
   typed = true,
 ): string {
-  const camp = name ? `（${name}）` : "";
-  const at = videoClock(anchorTime(firstStart, firstCamp));
-  if (firstStart !== null) return `最初のキャンプ${camp}を殴り始めた場面（ゲーム内 ${at}）が動画の`;
+  const camp = name ? t("reference.anchor.camp", { name }) : "";
+  const time = videoClock(anchorTime(firstStart, firstCamp));
+  if (firstStart !== null) return t("reference.anchor.start", { camp, time });
   // Before anything is typed, nothing is missing yet (inventory #14).
-  const why = typed ? "お手本に殴り始めがないので、" : "";
-  return `${why}最初のキャンプ${camp}が出現した場面（ゲーム内 ${at}）が動画の`;
+  return t(typed ? "reference.anchor.spawnNoStart" : "reference.anchor.spawn", { camp, time });
 }
 
 /** The video second at in-game 0:00 for a video `anchor` shown at in-game `anchorAt`. */

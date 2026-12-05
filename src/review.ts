@@ -6,18 +6,21 @@ import {
   type Loss,
   type SplitRow,
   type TrialSummary,
-  CAMP_LABELS,
+  campLabel,
   type Camp,
   type OwnMoment,
   clock as fullClock,
   dateTime,
   hourMinute,
+  escapeAttr,
   escapeHtml,
   ownSeek,
   splitTable,
   trialSummaryLabel,
 } from "./splits";
 import { layoutVideos, refVideoOption } from "./refplayer";
+import { errorParts } from "./errors";
+import { format, language, t } from "./i18n";
 import { type ReviewRequest, refreshRecorded } from "./ownvideo";
 
 // Reviewing a trial on its recording. Mirrors src-tauri/src/review.rs.
@@ -53,7 +56,7 @@ type ReviewView = {
 
 // What `review_set_mark` adds: the camp the mark went to and its in-game time.
 type MarkedView = ReviewView & { marked: { camp: Camp; at: number } };
-const MARK_LABELS: Record<MarkKind, string> = { attack_start: "殴り始め", leave_start: "離脱開始" };
+const MARK_MOMENTS = { attack_start: "moment.start", leave_start: "moment.leave" } as const;
 
 const KEYS: Record<string, MarkKind> = { a: "attack_start", d: "leave_start" };
 const SEEK_STEP = 2;
@@ -67,7 +70,7 @@ function clock(seconds: number | null): string {
 // With a mark in the fight-start cell, the detected hit it replaced.
 function startNote(r: ReviewRow): string {
   return r.start_source === "mark" && r.detected_hit !== null
-    ? ` <span class="source" title="体力が下がり始めた時刻（自動検知）">被弾 ${clock(r.detected_hit)}</span>`
+    ? ` <span class="source" title="${escapeAttr(t("review.detectedHit.title"))}">${t("review.detectedHit", { time: clock(r.detected_hit) })}</span>`
     : "";
 }
 
@@ -75,7 +78,7 @@ function rowAttrs(r: ReviewRow): string {
   const index = `data-index="${view?.rows.indexOf(r) ?? -1}"`;
   return r.seek === null
     ? index
-    : `${index} class="seekable" data-seek="${r.seek}" title="被弾開始（印があれば殴り始め）の少し前か、撃破の 5 秒前から再生"`;
+    : `${index} class="seekable" data-seek="${r.seek}" title="${escapeAttr(t("review.row.title"))}"`;
 }
 
 // An own time in the table plays the recording a little before it, like a row.
@@ -99,17 +102,17 @@ function segmentAt(v: ReviewView, t: number): number | null {
 
 // Where `A` would mark in segment `seg` at `t`, as `Trial::set_mark` decides:
 // the next camp when this one already has an earlier attack start.
-function attackTarget(v: ReviewView, seg: number, t: number): number {
+function attackTarget(v: ReviewView, seg: number, at: number): number {
   const earlier = v.rows[seg].attack_start_video;
-  return earlier !== null && earlier < t && seg + 1 < v.rows.length ? seg + 1 : seg;
+  return earlier !== null && earlier < at && seg + 1 < v.rows.length ? seg + 1 : seg;
 }
 
 // Highlights the segment's row under the playback, and right under the video
 // lists the keys with the camp each mark would go to.
 function renderPlayhead() {
-  const t = $<HTMLVideoElement>("review-video").currentTime;
-  const seg = view?.recording ? segmentAt(view, t) : null;
-  const target = view && seg !== null ? attackTarget(view, seg, t) : null;
+  const at = $<HTMLVideoElement>("review-video").currentTime;
+  const seg = view?.recording ? segmentAt(view, at) : null;
+  const target = view && seg !== null ? attackTarget(view, seg, at) : null;
   for (const tr of $("review-rows").querySelectorAll<HTMLElement>("tr[data-index]")) {
     const i = Number(tr.dataset.index);
     tr.classList.toggle("now", i === seg);
@@ -118,21 +121,21 @@ function renderPlayhead() {
   const keys = $("review-keys");
   keys.hidden = !view?.recording;
   if (!view?.recording) return;
-  const name = (i: number) => `<strong>${CAMP_LABELS[view!.rows[i].camp]}</strong>`;
+  const name = (i: number) => `<strong>${escapeHtml(campLabel(view!.rows[i].camp))}</strong>`;
   const items =
     seg === null || target === null
-      ? ["区間の外（印は付かない）", "<kbd>A</kbd> 殴り始め", "<kbd>D</kbd> 離脱開始"]
+      ? [t("reviewKeys.outside"), t("reviewKeys.attack"), t("reviewKeys.leave")]
       : [
-          `いまは ${name(seg)} の区間`,
+          t("reviewKeys.inSegment", { camp: name(seg) }),
           target === seg
-            ? `<kbd>A</kbd> 殴り始め → ${name(seg)}`
-            : `<kbd>A</kbd> 殴り始め → ${name(target)}（${CAMP_LABELS[view.rows[seg].camp]} は印があるので次へ）`,
+            ? t("reviewKeys.attackTo", { camp: name(seg) })
+            : t("reviewKeys.attackForward", { camp: name(target), marked: escapeHtml(campLabel(view.rows[seg].camp)) }),
           // With A already going to the next camp, Shift+A says nothing new.
-          ...(target === seg && seg + 1 < view.rows.length ? [`<kbd>Shift</kbd>+<kbd>A</kbd> → ${name(seg + 1)}`] : []),
-          `<kbd>D</kbd> 離脱開始 → ${name(seg)}`,
+          ...(target === seg && seg + 1 < view.rows.length ? [t("reviewKeys.shiftAttackTo", { camp: name(seg + 1) })] : []),
+          t("reviewKeys.leaveTo", { camp: name(seg) }),
         ];
-  items.push("<kbd>Z</kbd> 取り消し", "<kbd>←</kbd><kbd>→</kbd> 2 秒", "<kbd>Space</kbd> 再生/停止");
-  const html = items.join(" ・ ");
+  items.push(t("keys.undo"), t("keys.skip2"), t("keys.playPause"));
+  const html = items.join(t("sep.item"));
   if (keys.innerHTML !== html) keys.innerHTML = html;
 }
 
@@ -140,50 +143,54 @@ function renderPlayhead() {
 // before the previous kill, or the fight from a little before it starts.
 function lossAction(loss: Loss, r: ReviewRow): string {
   const at = { travel: r.travel_seek, fight: r.fight_seek, segment: r.seek }[loss.part];
-  const what = { travel: "前の撃破の 2 秒前から", fight: "殴り始めの 1 秒前から", segment: "このキャンプを" }[loss.part];
-  return at === null ? "" : ` <button type="button" class="link" data-seek="${at}">${what}見る</button>`;
+  const what = t(`review.watch.${loss.part}`);
+  return at === null ? "" : ` <button type="button" class="link" data-seek="${at}">${what}</button>`;
 }
 
 function recordingRange(r: RecordingTimes | null): string {
-  return r ? `${dateTime(r.started_at_ms)}〜${hourMinute(r.ended_at_ms)}（${r.id}）` : "なし";
+  return r
+    ? t("review.recordingRange", { from: dateTime(r.started_at_ms), to: hourMinute(r.ended_at_ms), id: r.id })
+    : t("common.none");
 }
 
 // Explains a missing recording: when the trial was and which recordings are around it.
 function nearbyText(v: ReviewView): string[] {
-  const t = v.trial_time;
-  if (!t || !v.nearby) return [];
-  const length = t.length_s === null ? "" : `（最終撃破まで ${clock(t.length_s)}）`;
-  const when = t.estimated
-    ? `日時不明（開始時刻を保存する前の試行）。${dateTime(t.from_ms)} より後${
-        t.to_ms === null ? "" : `、${dateTime(t.to_ms)} より前`
-      }に始まったはず（起動時刻と前後の試行から推定）${length}`
-    : `${dateTime(t.from_ms)} ごろ開始${length}`;
+  const time = v.trial_time;
+  if (!time || !v.nearby) return [];
+  const length = time.length_s === null ? "" : t("review.trialLength", { time: clock(time.length_s) });
+  const when = time.estimated
+    ? t("review.when.estimated", {
+        from: dateTime(time.from_ms),
+        before: time.to_ms === null ? "" : t("review.when.before", { to: dateTime(time.to_ms) }),
+        length,
+      })
+    : t("review.when.known", { from: dateTime(time.from_ms), length });
   const { before, after } = v.nearby;
   // The latest the trial can have started. An estimate's `to_ms` is a later
   // trial's start, so this trial had ended by then. Null when nothing bounds it.
-  const latestStart = t.estimated
-    ? t.to_ms === null
+  const latestStart = time.estimated
+    ? time.to_ms === null
       ? null
-      : t.to_ms - (t.length_s ?? 0) * 1000
-    : t.from_ms;
-  const gapFrom = before ? dateTime(before.ended_at_ms) : "それより前";
-  const gapTo = after ? dateTime(after.started_at_ms) : "いま";
+      : time.to_ms - (time.length_s ?? 0) * 1000
+    : time.from_ms;
+  const from = before ? dateTime(before.ended_at_ms) : t("review.gap.earlier");
+  const to = after ? dateTime(after.started_at_ms) : t("review.gap.now");
   // Why there can be no recording: recording was off or failed, it was
   // deleted over the size limit, or the trial is older than own recording.
-  const why = "（録画を切っていた、録画できなかった、容量の上限で消した、自前の録画を入れる前の試行のどれか）";
+  const why = t("review.why");
   let verdict: string;
-  if (before && before.ended_at_ms > t.from_ms) {
+  if (before && before.ended_at_ms > time.from_ms) {
     // Trials are linked to the recording running when they start.
-    verdict = "直前の録画はこの時刻にも続いているが、この試行は録画に結び付いていない（自前の録画を入れる前の試行）。";
+    verdict = t("review.verdict.notLinked");
   } else if (latestStart !== null && (!after || after.started_at_ms > latestStart)) {
-    verdict = `${gapFrom}〜${gapTo} は録画がなく、この試行はその間に始まっている${why}。`;
+    verdict = t("review.verdict.inGap", { from, to, why });
   } else {
-    verdict = `${gapFrom}〜${gapTo} は録画がない。この試行がその間なら録画はない${why}。`;
+    verdict = t("review.verdict.maybe", { from, to, why });
   }
   return [
-    `この試行: ${when}`,
-    `直前の録画: ${recordingRange(before)}`,
-    `直後の録画: ${recordingRange(after)}`,
+    t("review.thisTrial", { when }),
+    t("review.recordingBefore", { range: recordingRange(before) }),
+    t("review.recordingAfter", { range: recordingRange(after) }),
     verdict,
   ];
 }
@@ -196,7 +203,7 @@ let pendingSeek: number | null = null;
 let pendingPlay = false;
 
 function showError(err: unknown) {
-  $("review-error").textContent = err ? String(err) : "";
+  $("review-error").textContent = err ? errorParts(err).reason : "";
   $("review-error").hidden = !err;
   if (err) showNote(null);
 }
@@ -214,20 +221,21 @@ function render(v: ReviewView) {
       loadedVideo = v.recording.video_path;
       video.src = convertFileSrc(v.recording.video_path);
     }
-    const started = new Date(v.recording.started_at_ms).toLocaleString();
-    $("review-info").textContent = `録画 ${v.recording.id}（${started} 開始）`;
+    const started = format("dateTimeLong")(new Date(v.recording.started_at_ms), language().locale);
+    $("review-info").textContent = t("review.recording", { id: v.recording.id, started });
   } else {
     loadedVideo = null;
     video.removeAttribute("src");
     video.load();
-    $("review-info").textContent = `この試行の録画が見つからない（探した場所: ${v.recordings_dir ?? "ビデオフォルダが分からない"}）`;
+    $("review-info").textContent = t("review.notFound", { dir: v.recordings_dir ?? t("review.noVideoFolder") });
   }
   const nearby = v.recording ? [] : nearbyText(v);
   $("review-nearby").innerHTML = nearby.map((line) => `<li>${escapeHtml(line)}</li>`).join("");
   $("review-nearby").hidden = !nearby.length;
   video.hidden = !v.recording;
   layoutVideos();
-  const summary = v.reference_name === null ? "お手本なし" : `お手本「${escapeHtml(v.reference_name)}」と比べる`;
+  const summary =
+    v.reference_name === null ? t("review.noReference") : t("review.comparing", { name: escapeHtml(v.reference_name) });
   $("review-rows").innerHTML =
     `<p class="hint">${summary}</p>` + splitTable(v.rows, {
       startNote,
@@ -262,8 +270,8 @@ function renderSpan() {
   const now = video.currentTime;
   // The lead-in before the start, where choosing the trial seeks to, counts as inside.
   const outside = now < span.seek - 0.05 || (end !== null && now > end);
-  const label = `この試行は映像の ${clock(span.start)}〜${span.end === null ? "（終わりは録画外）" : clock(span.end)}`;
-  $("review-span-text").textContent = outside ? `${label} ・ いまは範囲外（${clock(now)}）` : label;
+  const label = t("review.span", { start: clock(span.start), end: span.end === null ? t("review.span.noEnd") : clock(span.end) });
+  $("review-span-text").textContent = outside ? t("review.span.outside", { label, now: clock(now) }) : label;
   $("review-span").classList.toggle("outside", outside);
 }
 
@@ -298,12 +306,10 @@ async function loadTrials(): Promise<Set<number> | null> {
     const select = $<HTMLSelectElement>("review-trial");
     const selected = select.value;
     select.innerHTML =
-      `<option value="">試行を選ぶ</option>` +
-      trials
-        .map((t) => `<option value="${t.id}">${trialSummaryLabel(t)}</option>`)
-        .join("");
-    select.value = trials.some((t) => String(t.id) === selected) ? selected : "";
-    return new Set(trials.map((t) => t.id));
+      `<option value="">${t("common.pickTrial")}</option>` +
+      trials.map((trial) => `<option value="${trial.id}">${escapeHtml(trialSummaryLabel(trial))}</option>`).join("");
+    select.value = trials.some((trial) => String(trial.id) === selected) ? selected : "";
+    return new Set(trials.map((trial) => trial.id));
   } catch (err) {
     showError(err);
     return null;
@@ -320,7 +326,12 @@ async function mark(kind: MarkKind, next: boolean) {
     showError(null);
     const forwarded = kind === "attack_start" && !next && seg !== null && v.rows[seg].camp !== v.marked.camp;
     showNote(
-      `${CAMP_LABELS[v.marked.camp]} の${MARK_LABELS[kind]}を ${clock(v.marked.at)} に記録${forwarded ? "（自動で次のキャンプへ。Z で戻せる）" : ""}`,
+      t("review.marked", {
+        camp: campLabel(v.marked.camp),
+        mark: t(MARK_MOMENTS[kind]),
+        time: clock(v.marked.at),
+        forwarded: forwarded ? t("review.forwarded") : "",
+      }),
     );
   } catch (err) {
     showError(err);
@@ -331,7 +342,7 @@ async function undoMark() {
   if (!view) return;
   try {
     render(await invoke<ReviewView>("review_undo_mark", { trialId: view.trial_id }));
-    showNote("直前の印を消した");
+    showNote(t("review.undone"));
   } catch (err) {
     showError(err);
   }
@@ -398,7 +409,16 @@ window.addEventListener("DOMContentLoaded", () => {
     video.hidden = true;
     for (const id of ["review-rows", "review-info", "review-nearby"]) $(id).innerHTML = "";
     renderSpan();
-    showNote("見直していた試行を消した");
+    showNote(t("review.deleted"));
+  });
+  // Written again in the language just chosen (src/main.ts sends it).
+  window.addEventListener("language-changed", () => {
+    void loadTrials();
+    if (view) render(view);
+    renderSpan();
+    renderPlayhead();
+    showNote(null);
+    showError(null);
   });
   $("review-refresh").addEventListener("click", async () => {
     await loadTrials();
