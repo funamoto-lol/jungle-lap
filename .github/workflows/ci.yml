@@ -131,4 +131,6 @@ jobs:
             --draft \
             --verify-tag \
             --title "Jungle Lap ${TAG#jungle-lap-v}" \
-            --notes "Windows 用のインストーラ（署名なし）。入れ方は README.md の「入れ方（Windows）」を見る。"
+            --notes "Windows 用のインストーラ（署名なし）。入れ方は README.md の「入れ方（Windows）」を見る。
+
+          The Windows installer (unsigned). For how to install it, see Install (Windows) in README.en.md."

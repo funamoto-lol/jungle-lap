@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Jungle Lap: a full clear practice app for junglers</title>
+    <meta name="description" content="For junglers who want a faster full clear. Jungle Lap times your League of Legends full clear in the Practice Tool camp by camp, shows whether you lost the time traveling or fighting, and lets you check that moment in a recording. A free Windows app. Any YouTube full clear can be your reference." />
+    <meta name="color-scheme" content="light dark" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Jungle Lap: a full clear practice app for junglers" />
+    <meta property="og:description" content="For junglers who want a faster full clear. Jungle Lap shows whether you lost the time traveling or fighting, and lets you check that moment in a recording. A free Windows app. Any YouTube full clear can be your reference." />
+    <meta property="og:url" content="https://kumewata.github.io/jungle-lap/en/" />
+    <meta property="og:image" content="https://kumewata.github.io/jungle-lap/media/table.jpg" />
+    <meta property="og:image:alt" content="The Jungle Lap run table: the delta to the reference at each camp, with the travel and fight deltas" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="alternate" hreflang="ja" href="https://kumewata.github.io/jungle-lap/" />
+    <link rel="alternate" hreflang="en" href="https://kumewata.github.io/jungle-lap/en/" />
+    <link rel="icon" type="image/png" href="../images/icon.png" />
+    <link rel="stylesheet" href="../style.css" />
+  </head>
+
+  <body>
+    <header class="site-header">
+      <div class="wrap">
+        <a class="brand" href="#top"><img src="../images/icon.png" alt="" width="32" height="32" />Jungle Lap</a>
+        <nav class="site-nav" aria-label="On this page">
+          <a href="#screens">What you learn</a>
+          <a href="#install">Install</a>
+          <a href="#usage">How to use</a>
+          <a href="#tutorial" data-needs-video hidden>Video</a>
+          <a href="#privacy">What it doesn’t do</a>
+          <a href="../" hreflang="ja" lang="ja">日本語</a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="top" class="wrap">
+      <section class="hero" aria-labelledby="title">
+        <img src="../images/icon.png" alt="" width="96" height="96" />
+        <div>
+          <p class="eyebrow">Jungle Lap: a jungle practice app for League of Legends</p>
+          <h1 id="title">You want a faster full clear. <wbr>You want to make Scuttle in time. <wbr>But you can’t tell <wbr>where you fall behind.</h1>
+          <p>Even on the same route as a good clear, it’s hard to see why you were slower. Jungle Lap times your full clear in the League of Legends Practice Tool camp by camp and compares it with a reference. With it you can:</p>
+          <ul class="gains">
+            <li>see whether you lost the time traveling or fighting</li>
+            <li>check that moment right away in the app’s own recording</li>
+            <li>use any YouTube full clear as your reference</li>
+          </ul>
+          <div class="actions">
+            <a class="button primary" href="https://github.com/kumewata/jungle-lap/releases/latest/download/Jungle.Lap_x64-setup.exe">Download the latest version (Windows)</a>
+            <a href="#install">Install and requirements</a>
+          </div>
+          <p class="assure">It doesn’t read the game’s memory. It reads the game’s numbers only from the API the game serves (the Live Client Data API). It works only in the Practice Tool, never writes to the game, and never automates input or gives in-game advice. Runs and recordings stay on your PC and are never sent anywhere. <a href="#privacy">What it doesn’t do, in detail</a></p>
+          <p class="hint">It’s free, and the source code is under the MIT license. The button downloads the installer <code>Jungle.Lap_x64-setup.exe</code>; open it on a Windows PC. Other versions and their changes are on <a href="https://github.com/kumewata/jungle-lap/releases">GitHub Releases</a>.</p>
+        </div>
+      </section>
+
+      <!-- Clips: the same as the Japanese page (see its comments). -->
+      <section id="screens" aria-labelledby="screens-title">
+        <h2 id="screens-title">What you learn from it</h2>
+        <p class="hint">The clips are short cuts of real practice, without sound, and show the app in Japanese (it also shows English, following your Windows language). They play when they come on screen (they stay still with reduced motion or Data Saver), and the controls below each let you play, stop or go full screen.</p>
+        <div class="screens">
+          <article class="point">
+            <h3>Where, and why, you fell behind</h3>
+            <p>Above the run table you get the split where you lost the most to the reference, whether you lost it traveling or fighting, and what to check next. The table lists your delta to the reference at each camp. To split travel from fight, the reference needs engage times too; a reference made from one of your completed runs has them.</p>
+            <figure>
+              <div class="shot"><video controls muted playsinline preload="metadata" width="1280" height="720" poster="../media/table.jpg" aria-label="The run table. For each camp, your and the reference’s kill and engage times, the delta, the split change, and the travel and fight deltas, with the overall delta’s breakdown and the worst split above.">
+                <source src="../media/table.mp4" type="video/mp4" />
+                <a href="../media/table.mp4">Open the run table clip</a>
+              </video></div>
+            </figure>
+          </article>
+          <article class="point">
+            <h3>Check the moment in a recording</h3>
+            <p>Review your runs in the game screen the app recorded. Click a time in the table to jump to that moment. Mark when you engage (<kbd>A</kbd>) and leave (<kbd>D</kbd>) a camp to split travel from fight exactly, and to see whether you left the last camp late or took a slow path.</p>
+            <figure>
+              <div class="shot"><video controls muted playsinline preload="metadata" width="1280" height="720" poster="../media/replay.jpg" aria-label="The recording review. The run’s recording on top, the row of marking keys below it, and the table by camp.">
+                <source src="../media/replay.mp4" type="video/mp4" />
+                <a href="../media/replay.mp4">Open the recording review clip</a>
+              </video></div>
+            </figure>
+          </article>
+          <article class="point">
+            <h3>Any YouTube full clear can be your reference</h3>
+            <p>Paste a YouTube URL where you make a reference and press Type while watching: the video plays inside the app. Press <kbd>S</kbd> when the first camp is engaged and <kbd>K</kbd> at each kill, and the times go in along the route. Press <kbd>A</kbd> at each engage too to compare travel and fight. <kbd>Z</kbd> undoes one step. Videos that don’t allow embedding won’t play in the app, so enter their times by hand. A reference with a video can play that moment from the times in the table, next to your own recording.</p>
+            <figure>
+              <div class="shot"><video data-loop="false" controls muted playsinline preload="metadata" width="1280" height="1094" poster="../media/reference.jpg" aria-label="Making a reference. Type while watching plays the YouTube video (blurred) under the fields, and each key press fills in an engage or kill time.">
+                <source src="../media/reference.mp4" type="video/mp4" />
+                <a href="../media/reference.mp4">Open the reference entry clip</a>
+              </video></div>
+            </figure>
+          </article>
+          <article class="point">
+            <h3>See whether you improved</h3>
+            <p>Your completed runs’ clear times are lined up run by run and compared as the first and recent averages, your best, and the reference. The table by split shows which splits got faster and which are still far behind the reference.</p>
+            <figure>
+              <div class="shot"><video controls muted playsinline preload="metadata" width="1280" height="720" poster="../media/trend.jpg" aria-label="The trend. Tiles for the recent average and the best, a line of clear times by run with the reference dotted, and a table of changes by split.">
+                <source src="../media/trend.mp4" type="video/mp4" />
+                <a href="../media/trend.mp4">Open the trend clip</a>
+              </video></div>
+            </figure>
+          </article>
+          <article class="point">
+            <h3>Your delta while you practice</h3>
+            <p>A full clear in the Practice Tool. At each kill, the app’s window shows your delta to the reference up to that camp.</p>
+            <figure>
+              <div class="shot"><video data-loop="false" controls muted playsinline preload="metadata" width="1024" height="576" poster="../media/play.jpg" aria-label="A full clear in the Practice Tool. The Jungle Lap window over the game shows the time, the camps cleared, and the delta to the reference up to that camp.">
+                <source src="../media/play.mp4" type="video/mp4" />
+                <a href="../media/play.mp4">Open the full clear clip</a>
+              </video></div>
+            </figure>
+          </article>
+        </div>
+      </section>
+
+      <section id="install" aria-labelledby="install-title">
+        <h2 id="install-title">Install</h2>
+        <h3>Requirements</h3>
+        <ul>
+          <li>64-bit Windows 10 (1903 or later) or Windows 11.</li>
+          <li>The League of Legends Practice Tool. Ranked, normal and every other mode record nothing.</li>
+          <li>Windows 11 comes with WebView2, which the app uses to draw its window. On a PC without it, the installer adds it (this needs an internet connection).</li>
+        </ul>
+        <h3>Steps</h3>
+        <ol>
+          <li>Download <a href="https://github.com/kumewata/jungle-lap/releases/latest/download/Jungle.Lap_x64-setup.exe">the latest installer</a> (<code>Jungle.Lap_x64-setup.exe</code>).</li>
+          <li>If the browser stops it as not commonly downloaded, choose Keep from the … menu, then Keep anyway.</li>
+          <li>Run the downloaded file.</li>
+          <li>If Windows protected your PC (Microsoft Defender SmartScreen) appears, click More info, then Run anyway.</li>
+          <li>Follow the installer. It needs no administrator rights and installs for your user only.</li>
+          <li>Start Jungle Lap from the Start menu.</li>
+        </ol>
+        <p class="warn">The SmartScreen warning appears because the installer is not signed. On a PC with Smart App Control turned on (Windows 11), unsigned apps may be blocked.</p>
+        <p class="hint">To update, install the new setup.exe the same way (there is no auto-update). Your data stays. To remove the app, uninstall Jungle Lap from Windows Settings → Apps → Installed apps. Ticking Delete the application data in the uninstaller removes your runs too. Recordings stay.</p>
+      </section>
+
+      <section id="usage" aria-labelledby="usage-title">
+        <h2 id="usage-title">How to use it</h2>
+        <ol>
+          <li><strong>Pick a route.</strong> Use a built-in one, Red start, 6 camps or Blue start, 6 camps, or make your own with Make a route by clicking the camps in order.</li>
+          <li><strong>Make a reference.</strong> With a reference you see your delta to it (tracking starts without one too). Enter the in-game time each camp died (e.g. 1:42), enter them with keys while watching a YouTube video, or make one from a completed run of your own.</li>
+          <li><strong>Clear in the Practice Tool.</strong> The app reads the Live Client Data API that the game serves on your PC, detects kills and fills the table. A time reset ends a run, and runs collect under Past runs.</li>
+          <li><strong>Review the recording.</strong> From the worst split and the Next: line in the table, open the moment to check in the recording. Mark engages (<kbd>A</kbd>) and leaves (<kbd>D</kbd>) to compare travel and fight.</li>
+          <li><strong>Watch your progress in Stats and Trend.</strong> Find the camps you lose time on and the ones that vary, practice them on purpose, and check whether your recent runs changed.</li>
+        </ol>
+        <p class="hint">The app shows Japanese or English, following your Windows language; switch it under Language at the bottom of the window. For details, see Guide at the top of the app and the <a href="https://github.com/kumewata/jungle-lap/blob/main/README.en.md">README</a>.</p>
+      </section>
+
+      <!-- The tutorial video: put its YouTube ID after watch?v= below, as on
+           the Japanese page. -->
+      <section id="tutorial" aria-labelledby="tutorial-title" data-needs-video hidden>
+        <h2 id="tutorial-title">Tutorial video</h2>
+        <div class="video">
+          <a class="video-link" href="https://www.youtube.com/watch?v=wGiBwArsB5I">Watch on YouTube</a>
+        </div>
+        <p class="hint">The video is in Japanese. Videos on this page play through youtube-nocookie.com embeds.</p>
+      </section>
+
+      <section id="privacy" aria-labelledby="privacy-title">
+        <h2 id="privacy-title">What it doesn’t do, and your data</h2>
+        <ul>
+          <li>It works only in the Practice Tool. Other modes are neither tracked nor recorded.</li>
+          <li>It doesn’t read the game’s memory. It reads the game’s numbers from the Live Client Data API that the game serves on your PC.</li>
+          <li>It never writes to the game or automates input, and gives no in-game advice.</li>
+          <li>Runs, routes, references and recordings are saved only on your PC and never sent anywhere.</li>
+          <li>There is no server and no account, and nothing sends your data. The app connects out only to play a reference’s YouTube video (the embed and Open in browser).</li>
+        </ul>
+        <h3>Other practice isn’t tracked</h3>
+        <p>For practice other than full clears, such as combos or gank paths, uncheck Track. While it is off, no runs are saved and nothing is recorded.</p>
+        <figure>
+          <div class="shot"><video data-loop="false" controls muted playsinline preload="metadata" width="1280" height="720" poster="../media/recordoff.png" aria-label="Unchecking Track in the app turns the current run’s place into a box saying tracking is off: runs are not saved or recorded.">
+            <source src="../media/recordoff.mp4" type="video/mp4" />
+            <a href="../media/recordoff.mp4">Open the tracking off clip</a>
+          </video></div>
+        </figure>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap">
+        <p>
+          Licensed under <a href="https://github.com/kumewata/jungle-lap/blob/main/LICENSE">MIT</a>.
+          The source code is at <a href="https://github.com/kumewata/jungle-lap">kumewata/jungle-lap on GitHub</a>.
+          Report bugs and requests in <a href="https://github.com/kumewata/jungle-lap/issues">Issues</a>.
+        </p>
+        <p>Jungle Lap is registered as a product on the Riot Developer Portal.</p>
+        <p class="legal">
+          Jungle Lap isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.
+        </p>
+      </div>
+    </footer>
+
+    <script>
+      // The same script as the Japanese page: the tutorial embed, and clips
+      // that play while mostly on screen.
+      for (const link of document.querySelectorAll(".video > a.video-link")) {
+        const box = link.parentElement;
+        const id = (new URL(link.href).searchParams.get("v") || "").trim();
+        if (!/^[A-Za-z0-9_-]{11}$/.test(id)) continue;
+        for (const el of document.querySelectorAll("[data-needs-video]")) el.hidden = false;
+        const frame = document.createElement("iframe");
+        frame.src = "https://www.youtube-nocookie.com/embed/" + id;
+        frame.title = "Jungle Lap tutorial video";
+        frame.loading = "lazy";
+        frame.allow = "encrypted-media; picture-in-picture; fullscreen";
+        frame.referrerPolicy = "strict-origin-when-cross-origin";
+        box.replaceChildren(frame);
+      }
+
+      if (!matchMedia("(prefers-reduced-motion: reduce)").matches && !navigator.connection?.saveData) {
+        const held = new WeakSet();
+        const leaving = new WeakSet();
+        const seen = new IntersectionObserver((entries) => {
+          for (const { target: video, isIntersecting } of entries) {
+            if (isIntersecting && !held.has(video) && !video.ended) video.play().catch(() => {});
+            else if (!isIntersecting && !video.paused) {
+              leaving.add(video);
+              video.pause();
+            }
+          }
+        }, { threshold: 0.6 });
+        for (const video of document.querySelectorAll(".shot > video")) {
+          video.loop = video.dataset.loop !== "false";
+          video.addEventListener("pause", () => {
+            if (leaving.has(video)) leaving.delete(video);
+            else if (!video.ended) held.add(video);
+          });
+          video.addEventListener("play", () => held.delete(video));
+          seen.observe(video);
+        }
+      }
+    </script>
+  </body>
+</html>
