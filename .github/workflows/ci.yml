@@ -98,13 +98,17 @@ jobs:
           name: jungle-lap-windows
           path: release
 
-      - name: Check the tag matches the app version
+      - name: Check the tag matches the app version and has notes
         env:
           TAG: ${{ github.ref_name }}
         run: |
           version="$(jq -r .version src-tauri/tauri.conf.json)"
           if [ "$TAG" != "jungle-lap-v$version" ]; then
             echo "::error::tag $TAG does not match tauri.conf.json version $version"
+            exit 1
+          fi
+          if [ ! -s ".github/release-notes/$version.md" ]; then
+            echo "::error::.github/release-notes/$version.md is missing or empty"
             exit 1
           fi
 
@@ -122,15 +126,16 @@ jobs:
           fi
           cp "${files[0]}" release/Jungle.Lap_x64-setup.exe
 
+      # The notes (Japanese, then English) are written per version in
+      # .github/release-notes/<version>.md; the step above checks it exists.
       - name: Draft GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
+          version="${TAG#jungle-lap-v}"
           gh release create "$TAG" release/*-setup.exe \
             --draft \
             --verify-tag \
-            --title "Jungle Lap ${TAG#jungle-lap-v}" \
-            --notes "Windows 用のインストーラ（署名なし）。入れ方は https://github.com/kumewata/jungle-lap/blob/main/README.md#入れ方windows を見る。
-
-          The Windows installer (unsigned). For how to install it, see https://github.com/kumewata/jungle-lap/blob/main/README.en.md#install-windows"
+            --title "Jungle Lap $version" \
+            --notes-file ".github/release-notes/$version.md"
