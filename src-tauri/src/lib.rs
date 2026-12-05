@@ -51,10 +51,12 @@ struct App {
     /// Minutes the window's clock is ahead of UTC, for where "today" begins.
     utc_offset_min: i32,
     recorder: Recorder,
-    /// Trials were turned on in the middle of a practice game, so nothing is
-    /// saved or recorded until the tracker sees a reset or another game
-    /// starts. A route change or a dropout closes the running trial without
-    /// a reset, so this outlives it.
+    /// Nothing is saved or recorded until the tracker sees a reset or another
+    /// game starts: the next trial would not start at a reset. Set when
+    /// trials are turned on in the middle of a practice game, and when a
+    /// route change or a dropout closes the running trial in the middle of
+    /// one (the next poll would start a trial mid-clear). A route change or
+    /// a dropout closes the running trial without a reset, so this outlives it.
     skip: bool,
     /// `gameTime` of the latest practice poll, kept through a dropout but
     /// not through another mode: a lower one is another game.
@@ -123,8 +125,8 @@ struct Snapshot {
     trend: TrendView,
     /// Whether practice-tool games make trials (`Settings::record_trials`).
     record_trials: bool,
-    /// Trials were turned on during a trial, which is not recorded: the
-    /// next reset starts the first one that is.
+    /// The running trial did not start at a reset (`App::skip`), so it is
+    /// not recorded: the next reset starts the next one that is.
     awaiting_reset: bool,
     recording: RecordStatus,
     /// The language chosen for the window (`Settings::language`), `None`
@@ -243,6 +245,11 @@ impl App {
                     let closed = self.tracker.disconnect();
                     self.record(closed);
                     self.recorder.stop();
+                    // Back in the same game, the next poll would start a
+                    // trial mid-clear; another game ends the wait (`new_game`).
+                    if self.last_game_time.is_some() {
+                        self.skip = true;
+                    }
                 }
             }
         }
@@ -477,9 +484,15 @@ impl App {
     }
 
     fn select_route(&mut self, route: Route) {
+        let running = self.tracker.current().is_some();
         let closed = self.tracker.set_route(route.id.clone(), route.spawns());
         self.store.selected_route = Some(route.id);
         self.record(closed);
+        // The trial had a kill (or gold gathered), so it was closed on the old
+        // route: the next poll would start a trial mid-clear.
+        if running && self.tracker.current().is_none() {
+            self.skip = true;
+        }
         self.save();
     }
 }
@@ -1422,5 +1435,69 @@ mod tests {
         feed(&mut app, 729.67, 735.0, 150.0, 2, 4, 600.0); // blue dies
         assert_eq!(app.store.trials.len(), 1, "{:?}", app.store.trials);
         app.store.trials[0].clone()
+    }
+
+    /// The rest of the clear after the poll that follows `one_kill()[2]`:
+    /// passive gold off, a camp at 131 that is up 55 s after a start at 71.
+    fn rest_of_the_clear(app: &mut App) {
+        for (t, gold) in [
+            (71.0, 640.0),
+            (130.0, 640.0),
+            (131.0, 740.0),
+            (134.0, 740.0),
+        ] {
+            let s = Sample {
+                game_time: t,
+                gold,
+                ..one_kill()[0]
+            };
+            app.observe(practice(s), 1, 0);
+        }
+    }
+
+    /// F2: gold came in but is not a kill yet, and the route is chosen again.
+    /// The trial is closed (its gold a kill) and the next poll starts one at
+    /// 71 with no reset. It must not be saved: the next reset starts the
+    /// next saved trial.
+    #[test]
+    fn a_route_change_that_closes_the_trial_waits_for_the_reset() {
+        let mut app = app("route-close-waits");
+        for s in &one_kill()[..3] {
+            app.observe(practice(*s), 1, 0);
+        }
+        app.select_route(app.store.route("red-6").unwrap());
+        assert!(app.snapshot().awaiting_reset);
+        rest_of_the_clear(&mut app);
+        let started: Vec<f64> = app.store.trials.iter().map(|t| t.started_at).collect();
+        assert_eq!(started, vec![0.0], "{:?}", app.store.trials);
+        assert_eq!(app.store.trials[0].kills, vec![70.0]);
+        assert!(app.tracked().is_none(), "would record on Windows");
+        for s in one_kill_from(200.0) {
+            app.observe(practice(s), 1, 0);
+        }
+        let started: Vec<f64> = app.store.trials.iter().map(|t| t.started_at).collect();
+        assert_eq!(started, vec![0.0, 200.0]);
+        assert!(!app.snapshot().awaiting_reset);
+    }
+
+    /// F2 through a dropout in the middle of the same game.
+    #[test]
+    fn a_dropout_in_the_middle_of_a_clear_waits_for_the_reset() {
+        let mut app = app("dropout-waits");
+        for s in &one_kill()[..3] {
+            app.observe(practice(*s), 1, 0);
+        }
+        for _ in 0..DISCONNECT_AFTER {
+            app.observe(Err("gone".into()), 1, 0);
+        }
+        assert!(app.snapshot().awaiting_reset);
+        rest_of_the_clear(&mut app);
+        assert_eq!(app.store.trials.len(), 1, "{:?}", app.store.trials);
+        assert_eq!(app.store.trials[0].started_at, 0.0);
+        for s in one_kill_from(200.0) {
+            app.observe(practice(s), 1, 0);
+        }
+        assert_eq!(app.store.trials.len(), 2);
+        assert_eq!(app.store.trials[1].started_at, 200.0);
     }
 }
