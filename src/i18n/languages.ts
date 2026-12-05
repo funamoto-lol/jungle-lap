@@ -1,6 +1,6 @@
 // Which languages the window speaks and how the first one is chosen. To add
-// a language, add its file next to this one (copy en.ts) and one line to
-// LANGUAGES (DESIGN.md「新しい言語の足し方」); nothing else changes.
+// a language, add its file next to this one (copy en.ts), then its import
+// and its entry in LANGUAGES (DESIGN.md「新しい言語の足し方」); nothing else changes.
 import type { Language } from "./types.ts";
 import ja from "./ja.ts";
 import en from "./en.ts";

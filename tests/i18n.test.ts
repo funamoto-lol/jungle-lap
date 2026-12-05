@@ -8,6 +8,8 @@ import { test } from "node:test";
 import { fill, hasKey, setLanguage, t, translate } from "../src/i18n/index.ts";
 import { DEFAULT_LANGUAGE, FALLBACKS, LANGUAGES, detectLanguage, resolveLanguage } from "../src/i18n/languages.ts";
 import ja from "../src/i18n/ja.ts";
+import type { Language } from "../src/i18n/types.ts";
+import { cellSeconds, clock, duration, signed } from "../src/splits.ts";
 
 const keys = Object.keys(ja.messages);
 const root = join(import.meta.dirname, "..");
@@ -66,6 +68,16 @@ test("every message key the backend sends is in the dictionaries", () => {
   assert.deepEqual(sent.filter((key) => !hasKey(key)), []);
 });
 
+test("CSS shows no words, which would skip the dictionaries", () => {
+  const css = readFileSync(join(root, "src", "styles.css"), "utf8");
+  // `content`, not `justify-content` or `align-content`.
+  const contents = [...css.matchAll(/(?<![\w-])content:\s*([^;]+);/g)].map((m) => m[1]);
+  assert.ok(contents.length > 0, "the scan finds the content declarations");
+  // Symbols (● ⚠ ! ▶) are fine; letters and kana/kanji are words.
+  const words = contents.filter((value) => /\p{L}/u.test(value));
+  assert.deepEqual(words, []);
+});
+
 test("the OS's language picks the window's, else English", () => {
   assert.equal(detectLanguage(["ja-JP", "en-US"]), "ja");
   assert.equal(detectLanguage(["en-GB"]), "en");
@@ -109,6 +121,24 @@ test("values go where the language puts them, and plurals follow the count", () 
   assert.equal(t("delta.upTo", { camp: "グロンプ" }), "グロンプまで");
   // An unknown name stays, so a missing value shows.
   assert.equal(fill("{a} and {b}", { a: 1 }), "1 and {b}");
+});
+
+test("a language writes measured seconds with its own decimal mark, and game clocks keep the point", () => {
+  // A language that writes "12,3", added for the test only.
+  const list = LANGUAGES as Language[];
+  list.push({ code: "de", name: "Deutsch", locale: "de-DE", messages: {} });
+  setLanguage("de");
+  try {
+    assert.equal(signed(-1.3), "−1,3");
+    assert.equal(cellSeconds(12.3), "12,3");
+    assert.equal(duration(0.6), "0,6s");
+    assert.equal(clock(102.3), "1:42.3");
+  } finally {
+    setLanguage("ja");
+    list.pop();
+  }
+  assert.equal(signed(-1.3), "−1.3");
+  assert.equal(cellSeconds(12.3), "12.3");
 });
 
 test("time examples are whole seconds (issue #1)", () => {

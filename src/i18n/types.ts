@@ -17,6 +17,13 @@ export type Message = string | Plural;
 export type Format = {
   /** A trial's start on the local clock, "11/30 21:26". */
   dateTime: (date: Date, locale: string) => string;
+  /** A recording's start with the year and seconds, "2026/11/30 21:08:00". */
+  dateTimeLong: (date: Date, locale: string) => string;
+  /**
+   * A number of seconds with `digits` decimals, "12.3" (or "12,3"): lengths,
+   * deltas, spreads. Game clocks (m:ss.s) and typed times keep the point.
+   */
+  decimal: (value: number, digits: number, locale: string) => string;
 };
 
 export type Language = {

@@ -1,5 +1,5 @@
 // The split table, shared by the trial history and the recording review.
-import { format, hasKey, language, t, translate, type Key } from "./i18n/index.ts";
+import { decimal, format, hasKey, language, t, translate, type Key } from "./i18n/index.ts";
 import { lossSecond, rowSeconds } from "./refvideo.ts";
 
 // Mirrors the Rust `SplitRow` in src-tauri/src/compare.rs.
@@ -144,12 +144,12 @@ export function trialSummaryLabel(s: TrialSummary): string {
 
 /** Seconds in a sentence: "12.3 秒" (DESIGN.md「時刻と数字の書き方」). */
 export function duration(seconds: number | null): string {
-  return seconds === null ? "" : t("unit.seconds", { seconds: seconds.toFixed(1) });
+  return seconds === null ? "" : t("unit.seconds", { seconds: decimal(seconds) });
 }
 
 /** Seconds in a table cell: the unit is in the column head. */
 export function cellSeconds(seconds: number | null): string {
-  return seconds === null ? "" : seconds.toFixed(1);
+  return seconds === null ? "" : decimal(seconds);
 }
 
 /**
@@ -159,7 +159,7 @@ export function cellSeconds(seconds: number | null): string {
 export function signed(seconds: number): string {
   const tenths = Math.round(seconds * 10);
   const sign = tenths > 0 ? "+" : tenths < 0 ? "−" : "";
-  return `${sign}${(Math.abs(tenths) / 10).toFixed(1)}`;
+  return `${sign}${decimal(Math.abs(tenths) / 10)}`;
 }
 
 /**

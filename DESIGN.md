@@ -63,6 +63,9 @@ Jungle Lap の画面を作るときと、機能の PR を UI/UX の観点でレ�
 | 状態 | `--status-rec` | #d92d20 | #ff5a4f | 録画中の●（地は `--surface-sunken`） | 4.2／4.3（記号） |
 | 状態 | `--status-error` | `--action-danger` と同じ | 同じ | エラーの帯の左線と「!」、録画できないの枠と文字 | 6.5／7.2 |
 | 焦点 | `--focus` | #2f5fb3 | #8fb3ff | キーボードの焦点の輪 | |
+| 影 | `--scroll-shadow` | `--text` の 22% | 黒の 55% | 横スクロールの表の右端の影 | 装飾 |
+
+ダークの影は `--text` から混ぜない。明るい文字の色を混ぜると、暗い地の上で明るい帯に見えるため（Windows のダークで確かめた）。
 
 決まりは次のとおり。
 
@@ -262,27 +265,32 @@ Jungle Lap の画面を作るときと、機能の PR を UI/UX の観点でレ�
 
 - 画面の文言は `src/i18n/` の言語ごとの辞書に置く。`ja.ts` がキーの一覧の正本で、ほかの言語は同じキーをそろえる。画面のコードと `index.html` に文言を直書きしない。
 - `index.html` の要素は `data-i18n`（文）、`data-i18n-html`（ガイドのような HTML）、`data-i18n-title`／`-placeholder`／`-aria-label`（属性）でキーを指す。コードは `t(キー, 値)` で引く。
-- 語順は辞書が決める。値は `{name}` で差し込み、文をつなぎ合わせて作らない。数で形が変わる語は `Plural`（Intl.PluralRules の区分）で書き、`{count}` で選ぶ。数と日時の書き方は言語の `locale` と `format` で変える。
+- 語順は辞書が決める。値は `{name}` で差し込み、文をつなぎ合わせて作らない。数で形が変わる語は `Plural`（Intl.PluralRules の区分）で書き、`{count}` で選ぶ。
+- 数と日時の書き方は言語の `locale` と `format`（`src/i18n/types.ts`）で変える。長さ、差、ばらつきの小数は `decimal()` を通し、言語の小数点で書く（`12,3` の言語もある）。ゲーム内時刻（`m:ss.s`）と動画の時刻、入力の読み方は、どの言語も「.」のままにする。`toFixed` で画面の数字を作らない。
+- CSS の `content` には文言を書かない（記号の ● ⚠ ! ▶ だけ）。辞書を通らないため。`tests/i18n.test.ts` が落とす。
 - Rust は言語を知らない。利用者に見せる文は `Msg`（`src-tauri/src/msg.rs`：キーと値）で返し、画面が辞書で文にする。値に入った `Msg` も訳す。OS やライブラリの英語の詳細は値 `detail` で渡し、文の後ろに付ける。
-- 辞書にないキーは、英語、日本語の順に探し、どれにもなければキーそのものを出す（空にしない）。`tests/i18n.test.ts` が、全言語に全キーがあること、Rust が送るキーが辞書にあること、値の名前がそろうことを確かめる。
+- 辞書にないキーは、英語、日本語の順に探し、どれにもなければキーそのものを出す（空にしない）。これは Rust から届く未知のキーなど、実行時の保険である。辞書のキーの抜けは `tests/i18n.test.ts` が落とす。テストは、全言語に全キーがあること、Rust が送るキーが辞書にあること、値の名前がそろうことを確かめる。
 - 言語の選択は `Settings::language`（`None` は OS に合わせる）に残す。OS の言語の読み取りと既定の決まりは `src/i18n/languages.ts` の 1 か所に置く。
 - 組み込みのルートの名前はデータでは日本語のまま持ち、画面で `routeName.<id>` に置き換える。利用者が付けた名前（ルート、お手本）は訳さない。
 
 ### 英語の書き方
 
-- LoL の英語クライアントの語を使う：camp、clear、Practice Tool、Blue Buff、Gromp、Wolves、Raptors、Red Buff、Krugs、Scuttle、smite。
-- このアプリの語は次にそろえる：試行＝run、お手本＝reference、撃破＝kill、殴り始め＝engage、離脱開始＝leave、区間＝split、累計差＝delta、移動＝travel、戦闘＝fight、完走＝completed、中断＝aborted、記録＝Track（状態は Tracking off）、録画＝Record／Recording、集計＝Stats、推移＝Trend、いま／振り返る／準備＝Now／Review／Prepare。
+- ゲームの用語は、英語圏のプレイヤーの呼び名にする（日本語の「青バフ」「スカトル」と対になる）：camp、clear、Practice Tool（冠詞を付けない）、Blue Buff、Gromp、Wolves、Raptors、Red Buff、Krugs、Scuttle、smite。クライアントのモンスター名（Blue Sentinel、Red Brambleback、Rift Scuttler など）は使わない。
+- このアプリの語は次にそろえる：試行＝run、お手本＝reference、撃破＝kill、殴り始め＝engage、離脱開始＝leave、区間＝split、累計差＝delta、移動＝travel、戦闘＝fight、完走＝completed、中断＝aborted、平均＝average、一番損した区間＝Biggest loss、解釈＝Breakdown、記録＝Track（状態は Tracking off）、録画＝Record／Recording、集計＝Stats、推移＝Trend、いま／振り返る／準備＝Now／Review／Prepare。
+- 綴りは米国式（gray、color）。`locale` が en-US のため。
+- UI の名前（ボタン、欄、見出し）は地の文と分ける。ガイドのような HTML では `<b>` で太字にし、属性に入る文では ‘ ’ で括る（‘Type while watching’）。
 - 見出し、ラベル、ボタンは sentence case（先頭だけ大文字）。ボタンは動詞で始める（Delete、Save and select、Watch recording）。日本語の常体と敬体の区別は、英語では短い平叙文と please なしの命令形で表す。
 - 欄の下のエラーは狭い欄に入るよう短くする（Must be after 1:20.0、Enter the kill (e.g. 1:42)）。何を直すかが分かれば、欄の名前と理由の説明は省く。
 - 属性に入る文には straight の二重引用符（"）を使わない。引用は ‘ ’ にする。秒は表の外では 12.3s と書く。
 
 ### 新しい言語の足し方
 
-1. `src/i18n/en.ts` を `src/i18n/<code>.ts` に写し、`code`（OS が返す主言語の副タグ、例 `ko`）、`name`（その言語での名前）、`locale`（例 `ko-KR`）と各文を訳す。訳せていないキーは消してよい（英語で出る）。日時の書き方が違えば `format.dateTime` を書く。
-2. `src/i18n/languages.ts` の `LANGUAGES` に 1 行足す。
+1. `src/i18n/en.ts` を `src/i18n/<code>.ts` に写し、`code`（OS が返す主言語の副タグ、例 `ko`）、`name`（その言語での名前）、`locale`（例 `ko-KR`）と各文を訳す。訳せていないキーは消さず、英語の文のまま残す（消すと型とテストが落ちる）。日時と小数の書き方は `locale` から決まる。違う形にしたいときだけ `format`（`dateTime`、`dateTimeLong`、`decimal`）を書く。
+2. `src/i18n/languages.ts` に 2 行足す：`import ko from "./ko.ts";` と、`LANGUAGES` の要素。
 3. `pnpm test` を走らせる。足りないキーと値の名前のずれは `tests/i18n.test.ts` が名前を出して落ちる。
 
 画面のコード、Rust、`index.html` は変えない。言語の一覧と既定の決まりは `languages.ts` だけにある。
+`code` は主タグだけで選ぶので、zh-Hans と zh-Hant、pt-BR と pt-PT のように地域や文字で分ける言語は、先に `detectLanguage` を広げてから足す（`navigator.languages` の完全一致を先に見て、次に主タグを見る）。
 
 ## UI/UX レビューのチェックリスト
 

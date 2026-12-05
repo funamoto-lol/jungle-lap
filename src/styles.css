@@ -1596,8 +1596,13 @@ dialog.trial-dialog label.danger {
   margin-left: 0;
 }
 
-.route-list li.selected strong::after {
-  content: "（選択中）";
+/* Until the first snapshot sets the language (src/main.ts showPage). */
+.starting body {
+  visibility: hidden;
+}
+
+/* The words come from the dictionary (route.selected); CSS holds no text. */
+.route-list .selected-tag {
   font-weight: normal;
   color: var(--text-muted);
 }

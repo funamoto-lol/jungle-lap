@@ -20,7 +20,7 @@ import {
 } from "./splits";
 import { layoutVideos, refVideoOption } from "./refplayer";
 import { errorParts } from "./errors";
-import { language, t } from "./i18n";
+import { format, language, t } from "./i18n";
 import { type ReviewRequest, refreshRecorded } from "./ownvideo";
 
 // Reviewing a trial on its recording. Mirrors src-tauri/src/review.rs.
@@ -221,7 +221,7 @@ function render(v: ReviewView) {
       loadedVideo = v.recording.video_path;
       video.src = convertFileSrc(v.recording.video_path);
     }
-    const started = new Date(v.recording.started_at_ms).toLocaleString(language().locale);
+    const started = format("dateTimeLong")(new Date(v.recording.started_at_ms), language().locale);
     $("review-info").textContent = t("review.recording", { id: v.recording.id, started });
   } else {
     loadedVideo = null;

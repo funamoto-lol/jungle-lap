@@ -30,7 +30,6 @@ const messages = {
   "common.optional": "任意",
   "date.unknown": "日時不明",
   "unit.seconds": "{seconds} 秒",
-  "count.times": "{count} 回",
   "count.items": "{count} 件",
 
   // ── キャンプ、試行の状態、時刻の種類 ──
@@ -277,6 +276,8 @@ const messages = {
   "trend.route": "推移のルート",
   "trend.route.title": "ヘッダーのルートとは別に選べる",
   "trend.n": "比べる回数",
+  /** A choice of the trend's N: how many first and latest runs to average. */
+  "trend.n.option": "{count} 回",
   "trend.n.title": "最初の何回と直近の何回の平均を比べるか",
   "trend.reference": "推移のお手本",
   "trend.reference.title": "ヘッダーのお手本とは別に選べる",
@@ -493,6 +494,8 @@ const messages = {
   "route.lock.running": "いま走っている試行のルートです。別のルートを選んでから直してください。",
   "route.lock.used": "{uses}が使っているので、順番は直せません（名前は変えられます）。",
   "route.lock.selected": "いま選んでいるルートです。別のルートを選んでから消してください。",
+  /** After the selected route's name in the route list. */
+  "route.selected": "（選択中）",
   "route.lock.references": "{uses}が使っているので消せません。お手本を先に消すか、別のルートで作り直してください。",
   "route.dialog.rename": "このルートの名前を変えますか",
   "route.dialog.delete": "このルートを消しますか",

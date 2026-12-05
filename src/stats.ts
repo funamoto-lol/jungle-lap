@@ -1,5 +1,5 @@
 // The stats section: per-camp personal best, mean and spread of the route's trials.
-import { t, type Key } from "./i18n/index.ts";
+import { decimal, t, type Key } from "./i18n/index.ts";
 import { type Camp, campLabel, cellSeconds, clock, delta, duration, escapeAttr, tile, tileRow } from "./splits.ts";
 
 // Mirrors the Rust types in src-tauri/src/stats.rs.
@@ -79,13 +79,13 @@ export function championOptions(
 export function spread(s: Summary | null, unit = false): string {
   if (!s) return "";
   if (s.sd === null) return `<span class="gap" title="${escapeAttr(t("stats.spread.one"))}">—</span>`;
-  return t(unit ? "stats.spreadSeconds" : "stats.spread", { sd: s.sd.toFixed(1) });
+  return t(unit ? "stats.spreadSeconds" : "stats.spread", { sd: decimal(s.sd) });
 }
 
 /** Mean ± spread of a part that only some trials have, with how many: "2.1 ±0.4（3 件）". */
 function partCell(s: Summary | null, of: number): string {
   if (!s) return of ? `<span class="gap" title="${escapeAttr(t("stats.part.none"))}">—</span>` : "";
-  const sd = s.sd === null ? "" : ` ±${s.sd.toFixed(1)}`;
+  const sd = s.sd === null ? "" : ` ±${decimal(s.sd)}`;
   return `${cellSeconds(s.mean)}${sd}<span class="count">${t("stats.count", { count: s.count })}</span>`;
 }
 

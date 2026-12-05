@@ -1,5 +1,6 @@
-// English. Keys follow ja.ts; LoL words are the client's English ones
-// (camp, clear, Practice Tool, Gromp, Raptors, Krugs). See DESIGN.md「英語の書き方」.
+// English (US). Keys follow ja.ts; LoL words are what English-speaking
+// players say (Blue Buff, Raptors, Scuttle), not the client's monster names
+// (Blue Sentinel, Crimson Raptor). See DESIGN.md「英語の書き方」.
 import type { Language, Message } from "./types.ts";
 import type { Key } from "./ja.ts";
 
@@ -29,7 +30,6 @@ const messages: Record<Key, Message> = {
   "common.optional": "optional",
   "date.unknown": "Date unknown",
   "unit.seconds": "{seconds}s",
-  "count.times": { one: "{count} time", other: "{count} times" },
   "count.items": { one: "{count} run", other: "{count} runs" },
 
   // ── Camps, run states, kinds of time ──
@@ -62,7 +62,7 @@ const messages: Record<Key, Message> = {
   "header.trials.title": "Save Practice Tool games as runs. Turn off for practice other than full clears (combos, ganks…)",
   "header.record": "Record",
   "header.record.title": "Record the game screen (Windows only)",
-  "header.record.titleOff": "Nothing is recorded while tracking is off. Check Track to use it",
+  "header.record.titleOff": "Nothing is recorded while tracking is off. Check ‘Track’ to use it",
   "header.route": "Route",
   "header.reference": "Reference",
   "header.guide": "Guide",
@@ -72,9 +72,9 @@ const messages: Record<Key, Message> = {
   "record.failed": "Can't record",
   "mode.other": "Not tracking: this is not Practice Tool ({mode}). Runs are tracked only in Practice Tool.",
   "mode.trialsOff":
-    "Tracking off: connected to Practice Tool, but runs are not saved or recorded. To track, check Track at the top (tracking starts at the next reset).",
+    "Tracking off: connected to Practice Tool, but runs are not saved or recorded. To track, check ‘Track’ at the top (tracking starts at the next reset).",
   "language.label": "Language",
-  "language.auto": "Follow the OS ({name})",
+  "language.auto": "System default ({name})",
 
   // ── Page navigation ──
   "nav.label": "Page sections",
@@ -115,14 +115,14 @@ const messages: Record<Key, Message> = {
   "trial.noRecording.title": "No recording for this run was found in the recording folder",
   "trial.menu": "Actions for this run",
   "trial.watch": "Watch recording",
-  "trial.watch.title": "Open this run in Review recording",
+  "trial.watch.title": "Open this run in ‘Review recording’",
   "trial.reroute": "Change route",
   "trial.reroute.title": "Move a run played on another route to that route",
   "trial.delete.title": "Remove this run from the table and stats",
   "excluded.badge": "Excluded",
   "excluded.title": "Left out of the trend and stats",
   "include.label": "Count in stats",
-  "include.title": "Uncheck to leave it out of the trend and stats (best, mean, spread). The run is kept",
+  "include.title": "Uncheck to leave it out of the trend and stats (best, average, spread). The run is kept",
 
   // ── Split table ──
   "delta.total": "Total",
@@ -171,12 +171,12 @@ const messages: Record<Key, Message> = {
   "splits.noRefStarts":
     "The reference has no engage times, so there is no engage delta and no travel/fight delta. Add them with Edit in the reference list.",
   "splits.legend":
-    "Red is slower than the reference, green is faster; 0.5s or less is grey as noise. Without a mark (A), the engage time falls back to when you took damage, about 0.7s late.",
+    "Red is slower than the reference, green is faster; 0.5s or less is gray as noise. Without a mark (A), the engage time falls back to when you took damage, about 0.7s late.",
   "col.camp": "Camp",
   "col.kill": "Kill",
   "col.start": "Engage",
   "col.leave": "Leave",
-  "col.interpret": "Reading",
+  "col.interpret": "Breakdown",
   "col.interpret.title": "Per-split deltas from the kill and engage times",
   "detail.toggle.title": "The seconds behind the deltas (split, travel, fight, overlap…)",
   "detail.show": "Show details",
@@ -240,10 +240,10 @@ const messages: Record<Key, Message> = {
   "stats.total.caption": "Clear time ({camp} kill)",
   "tile.vsRef": "vs ref {delta}",
   "tile.best": "Best",
-  "stats.tile.mean": "Mean ({count})",
+  "stats.tile.mean": "Average ({count})",
   "stats.tile.spread": "spread {spread}",
   "stats.variable.few": "Spread needs 2 or more runs.",
-  "stats.variable": "Least steady split: {camp} {spread} (mean {mean}, best {best})",
+  "stats.variable": "Least steady split: {camp} {spread} (average {mean}, best {best})",
   "stats.empty": "No run matches the filters. Change them, or full clear in Practice Tool.",
   "stats.emptyCompleted": "No completed run matches the filters. Change them, or full clear in Practice Tool.",
   "stats.mostVariable": "Least steady split",
@@ -252,32 +252,33 @@ const messages: Record<Key, Message> = {
   "stats.col.kill": "Kill (total)",
   "stats.col.kill.title": "Kill time from the run start",
   "stats.col.segment.title": "From the last kill (the spawn for the first camp) to this camp's kill",
-  "stats.col.parts": "Travel · fight (mean ± spread)",
+  "stats.col.parts": "Travel · fight (average ± spread)",
   "stats.col.parts.title": "From runs with engage times only. Run count in brackets",
   "stats.col.best": "Best",
-  "stats.col.mean": "Mean",
+  "stats.col.mean": "Average",
   "stats.col.spread": "Spread (s)",
-  "stats.col.killSpread.title": "Standard deviation: how far a run usually lands from the mean",
-  "stats.col.vsRefMean": "vs ref (mean)",
+  "stats.col.killSpread.title": "Standard deviation: how far a run usually lands from the average",
+  "stats.col.vsRefMean": "vs ref (average)",
   "stats.col.vsRefBest": "vs ref (best)",
-  "stats.col.killVsRefMean.title": "How much later the mean kill is than the reference (+ is behind)",
+  "stats.col.killVsRefMean.title": "How much later the average kill is than the reference (+ is behind)",
   "stats.col.killVsRefBest.title": "How much later your best kill is than the reference (+ is behind)",
   "stats.col.bestSeconds": "Best (s)",
-  "stats.col.meanSeconds": "Mean (s)",
+  "stats.col.meanSeconds": "Average (s)",
   "stats.col.segmentSpread.title": "Standard deviation. The largest gets a thick bar on the left",
-  "stats.col.segmentVsRef.title": "How much longer the mean split is than the reference's (+ is behind)",
+  "stats.col.segmentVsRef.title": "How much longer the average split is than the reference's (+ is behind)",
   "stats.col.travel": "Travel (s)",
   "stats.col.travel.title": "From the last kill to the engage",
   "stats.col.fight": "Fight (s)",
   "stats.col.fight.title": "From the engage to the kill",
   "stats.legend":
-    "Spread is the standard deviation; about 2 in 3 runs fall within mean ± spread. Compare how steady camps are by split spread.",
+    "Spread is the standard deviation; about 2 in 3 runs fall within average ± spread. Compare how steady camps are by split spread.",
 
   // ── Trend ──
   "trend.title": "Trend",
   "trend.route": "Trend route",
   "trend.route.title": "Chosen apart from the route at the top",
-  "trend.n": "Compare",
+  "trend.n": "Runs to compare",
+  "trend.n.option": { one: "{count} run", other: "{count} runs" },
   "trend.n.title": "How many first and latest runs to average and compare",
   "trend.reference": "Trend reference",
   "trend.reference.title": "Chosen apart from the reference at the top",
@@ -291,8 +292,8 @@ const messages: Record<Key, Message> = {
   "trend.pointMarks": "{head} ({marks})",
   "trend.point.title": "{label}. Click to open this run",
   "trend.excludedMark": "#{number} excluded",
-  "trend.tile.recent": "Mean of last {count}",
-  "trend.tile.first": "Mean of first {count}",
+  "trend.tile.recent": "Average of last {count}",
+  "trend.tile.first": "Average of first {count}",
   "trend.tile.change": "{change} since first",
   "trend.note.counted": { one: "{count} completed run{left}.", other: "{count} completed runs{left}." },
   "trend.note.left": " (not counting {items})",
@@ -301,7 +302,7 @@ const messages: Record<Key, Message> = {
   "trend.note.join": " and ",
   "trend.note.one": "Comparing first and latest needs 2 or more completed runs.",
   "trend.note.fewer": "Only {count} completed runs, so the first and latest {n} are compared.",
-  "trend.next.none": "Every split's latest mean is within 0.5s of the reference.",
+  "trend.next.none": "Every split's latest average is within 0.5s of the reference.",
   "trend.next": "Next: {segment} (latest − ref {delta}). Check in the recording whether travel or fight lost the time.",
   "trend.fromSpawn": "{camp} (from spawn)",
   "trend.fromSpawn.suffix": " (from spawn)",
@@ -312,11 +313,11 @@ const messages: Record<Key, Message> = {
   "trend.col.best.title": "The fastest of each split; not always from the same run",
   "trend.col.ref": "Ref (s)",
   "trend.col.vsRef": "Latest − ref",
-  "trend.col.vsRef.title": "Latest mean − reference (+ is still slower)",
+  "trend.col.vsRef.title": "Latest average − reference (+ is still slower)",
   "trend.col.change": "Since first",
-  "trend.col.change.title": "Latest mean − first mean (− is faster)",
-  "trend.legend.ref": "Any delta of 0.5s or less is grey as noise. Only Latest − ref is red or green; Since first compares you with yourself, so it has no colour.",
-  "trend.legend.plain": "0.5s or less is grey as noise.",
+  "trend.col.change.title": "Latest average − first average (− is faster)",
+  "trend.legend.ref": "Any delta of 0.5s or less is gray as noise. Only Latest − ref is red or green; Since first compares you with yourself, so it has no color.",
+  "trend.legend.plain": "0.5s or less is gray as noise.",
   "trend.where.history": "Past runs",
   "trend.where.review": "Review recording",
   "trend.open.title": "Open this run in {where}",
@@ -335,7 +336,7 @@ const messages: Record<Key, Message> = {
   "review.refresh": "Reload",
   "review.refresh.title": "Reload runs and recordings",
   "review.help.1":
-    "Opens the recording a run started in, from this app's recordings (Jungle Lap in your Videos folder). Pick a run (or use Watch recording in Past runs): the video stops just before the run starts, and the same table as Past runs (delta to the reference and more) shows with your marks. Click a row to play from just before that camp's fight.",
+    "Opens the recording a run started in, from this app's recordings (Jungle Lap in your Videos folder). Pick a run (or use <b>Watch recording</b> in <b>Past runs</b>): the video stops just before the run starts, and the same table as <b>Past runs</b> (delta to the reference and more) shows with your marks. Click a row to play from just before that camp's fight.",
   "review.help.2":
     "Marks go to the camp of the split being played (the row with a bar on the left). If you engaged the next camp before the last one died, press <kbd>Shift</kbd>+<kbd>A</kbd> to mark the next camp's engage. If the camp of the split already has an engage, <kbd>A</kbd> alone goes to the next camp (dotted row). Where a mark goes shows in the key line under the video.",
   "review.help.3": "The engage mark replaces the damage-taken time in travel and fight. Set the leave mark before the kill (your last attack on that camp); it is used for overlap and real travel.",
@@ -389,8 +390,8 @@ const messages: Record<Key, Message> = {
   "refVideo.frame": "Reference video",
   "refVideo.title": "Video of reference {name}",
   "refVideo.at": "from {time}",
-  "refVideo.error.embed": "This video can't play in the app (YouTube error {code}). Use Open in browser.",
-  "refVideo.error.other": "The video can't play (YouTube error {code}). Use Open in browser.",
+  "refVideo.error.embed": "This video can't play in the app (YouTube error {code}). Use ‘Open in browser’.",
+  "refVideo.error.other": "The video can't play (YouTube error {code}). Use ‘Open in browser’.",
 
   // ── References ──
   "prep.title": "Prepare",
@@ -402,11 +403,11 @@ const messages: Record<Key, Message> = {
   "reference.editing": "Editing {name}",
   "reference.formHint":
     "Type the in-game time each camp died (e.g. 1:42). Engage times and a YouTube video are optional; with them you get travel/fight deltas and the reference's scenes.",
-  "reference.videoHelp.summary": "Syncing the video, and Type while watching",
+  "reference.videoHelp.summary": "Syncing the video, and ‘Type while watching’",
   "reference.videoHelp.1":
     "With the reference's YouTube video, click a reference kill or engage in the table to see that scene. Pause the video the moment the first camp is engaged and type that video time. If the reference has no engage for the first camp, sync to the moment the camp spawns (0:55, Gromp 1:07).",
   "reference.videoHelp.2":
-    "Type while watching plays the URL's video here and lets you enter times with keys. Press <kbd>S</kbd> the moment the first camp is engaged (that becomes 0:55), <kbd>K</kbd> at each kill, and <kbd>A</kbd> at an engage (optional). Times go into the next empty field in route order. Press <kbd>Z</kbd> to undo one, or fix the field directly.",
+    "<b>Type while watching</b> plays the URL's video here and lets you enter times with keys. Press <kbd>S</kbd> the moment the first camp is engaged (that becomes 0:55), <kbd>K</kbd> at each kill, and <kbd>A</kbd> at an engage (optional). Times go into the next empty field in route order. Press <kbd>Z</kbd> to undo one, or fix the field directly.",
   "reference.field.kill": "Kill",
   "reference.field.start": "Engage",
   "reference.field.killPlaceholder": "1:42",
@@ -476,7 +477,7 @@ const messages: Record<Key, Message> = {
   "route.order": "Order:",
   "route.draftEmpty": "(click camps in order)",
   "route.reordering": "Reordering {name} (now: {camps}). Click the camps in the new order.",
-  "route.name.placeholder": "e.g. Blue start, skip Krugs",
+  "route.name.placeholder": "e.g. Blue start, no Krugs",
   "route.clear": "Start over",
   "route.saveOrder": "Save order",
   "route.builtin": "Built-in",
@@ -494,6 +495,7 @@ const messages: Record<Key, Message> = {
   "route.lock.running": "The current run uses this route. Select another route first.",
   "route.lock.used": "Used by {uses}, so it can't be reordered (you can rename it).",
   "route.lock.selected": "This is the selected route. Select another route first.",
+  "route.selected": " (selected)",
   "route.lock.references": "Used by {uses}, so it can't be deleted. Delete the references first, or make a new route.",
   "route.dialog.rename": "Rename this route?",
   "route.dialog.delete": "Delete this route?",
@@ -503,9 +505,9 @@ const messages: Record<Key, Message> = {
   "route.dialog.renameNote": "Runs and references stay; only the route's name changes.",
   "route.dialog.renameOk": "Rename",
   "route.dialog.trialsNote": {
-    one: "This route has {count} run. To keep it, move it with Change route in Past runs before deleting. Deleting the run too keeps the recording file but can't be undone.",
+    one: "This route has {count} run. To keep it, move it with ‘Change route’ in ‘Past runs’ before deleting. Deleting the run too keeps the recording file but can't be undone.",
     other:
-      "This route has {count} runs. To keep them, move them with Change route in Past runs before deleting. Deleting the runs too keeps the recording files but can't be undone.",
+      "This route has {count} runs. To keep them, move them with ‘Change route’ in ‘Past runs’ before deleting. Deleting the runs too keeps the recording files but can't be undone.",
   },
   "route.dialog.unusedNote": "No runs or references use this route. This can't be undone.",
 
@@ -516,9 +518,9 @@ const messages: Record<Key, Message> = {
   "trialDialog.delete": "Delete this run?",
   "trialDialog.reroute": "Move this run to another route?",
   "trialDialog.what": "{trial} ({route})",
-  "trialDialog.deleteNote": "The run leaves Past runs and the stats. Recording files and references made from it are kept. This can't be undone.",
+  "trialDialog.deleteNote": "The run leaves ‘Past runs’ and the stats. Recording files and references made from it are kept. This can't be undone.",
   "trialDialog.rerouteNote":
-    "Kills keep their order; camps are renamed in the new route's order. Recording marks and engages follow that order. Splits, deltas and stats are worked out again on the new route, and the run moves to that route's Past runs. Do the same to move it back.",
+    "Kills keep their order; camps are renamed in the new route's order. Recording marks and engages follow that order. Splits, deltas and stats are worked out again on the new route, and the run moves to that route's ‘Past runs’. Do the same to move it back.",
   "trialDialog.rerouteOk": "Move",
 
   // ── Error band (what failed) ──
@@ -575,7 +577,7 @@ const messages: Record<Key, Message> = {
   "error.markFailed": "Couldn't set the mark",
   "error.noCampAfterLast": "There is no camp after the last one",
   "error.rerouteCompletedCamps": "A completed run can only move to a route with the same camp count ({kills})",
-  "error.rerouteTooManyKills": "It has {kills} kills, more than the {camps}-camp route has camps",
+  "error.rerouteTooManyKills": "It has {kills} kills, but the route has only {camps} camps",
   "error.rerouteMarkOutside": "A marked camp isn't on the new route, so it can't move",
   "error.badClock": "Not a time: {text} (e.g. 1:42)",
   "error.killMissing": "Enter the kill (e.g. 1:42)",
@@ -619,23 +621,23 @@ const messages: Record<Key, Message> = {
   "guide.toc.about": "About this app",
   "guide.prep": `<h3>1. Prepare</h3>
         <p>
-          From the top, the page has Now (the current run), Review (past runs, stats, trend, review recording) and Prepare (references, routes). The three links at the top jump to each. Review and Prepare also start with links to the other sections. Until you have a run or a reference, Getting started and what to do next show where the current run would be.
+          From the top, the page has <b>Now</b> (the current run), <b>Review</b> (past runs, stats, trend, review recording) and <b>Prepare</b> (references, routes). The three links at the top jump to each. <b>Review</b> and <b>Prepare</b> also start with links to the other sections. Until you have a run or a reference, <b>Getting started</b> and what to do next show where the current run would be.
         </p>
         <h4>Start the game in Practice Tool</h4>
         <p>
-          The app reads the game's Live Client Data API every 0.25s to detect kills. Enter a Practice Tool game and Waiting for game at the top turns into Connected.
+          The app reads the game's Live Client Data API every 0.25s to detect kills. Enter a Practice Tool game and <b>Waiting for game</b> at the top turns into <b>Connected</b>.
         </p>
         <p>
-          Only Practice Tool is tracked. Ranked, normal, ARAM and other modes track nothing (and record nothing), and Not Practice Tool shows at the top. If another mode is detected during Practice Tool, the run ends there and so does the recording.
+          Only Practice Tool is tracked. Ranked, normal, ARAM and other modes track nothing (and record nothing), and <b>Not Practice Tool</b> shows at the top. If another mode is detected during Practice Tool, the run ends there and so does the recording.
         </p>
         <h4>Choose a route and a reference</h4>
         <ul>
-          <li><strong>Route</strong>: choose it under Route at the top. The built-ins are Red start, 6 camps and Blue start, 6 camps. For another order, use Make a route: click the camps in order and save. A route of a single camp drills that camp.</li>
-          <li><strong>Reference</strong>: the times to compare against. Choose it under Reference at the top. Make one in the References section, either with Make a reference by typing each camp's kill time (by hand, or with Type while watching below), or with Use a run as the reference from one of your completed runs. Without a reference, the table shows no deltas. Edit or delete references with Edit and Delete in the list in the same section.</li>
+          <li><strong>Route</strong>: choose it under <b>Route</b> at the top. The built-ins are <b>Red start, 6 camps</b> and <b>Blue start, 6 camps</b>. For another order, use <b>Make a route</b>: click the camps in order and save. A route of a single camp drills that camp.</li>
+          <li><strong>Reference</strong>: the times to compare against. Choose it under <b>Reference</b> at the top. Make one in the <b>References</b> section: type each camp's kill time in <b>Make a reference</b> (by hand, or with <b>Type while watching</b> below), or turn one of your completed runs into one with <b>Use a run as the reference</b>. Without a reference, the table shows no deltas. Edit or delete references with <b>Edit</b> and <b>Delete</b> in the list in the same section.</li>
           <li><strong>Champion</strong>: taken from the API when a run starts. Nothing to type. Optional for a reference.</li>
         </ul>
         <h4>Type a reference while watching its video</h4>
-        <p>Put a YouTube URL in Reference video (optional) and press Type while watching: the video plays under the form, and keys enter the times. The camp a key fills follows the selected route and shows in the key line under the video.</p>
+        <p>Put a YouTube URL in <b>Reference video (optional)</b> and press <b>Type while watching</b>: the video plays under the form, and keys enter the times. The camp a key fills follows the selected route and shows in the key line under the video.</p>
         <table class="guide-keys">
           <tbody>
             <tr><th><kbd>S</kbd></th><td>Sync this scene as the first camp's engage. If the engage is empty, it syncs as the spawn (0:55, Gromp 1:07). Press it first.</td></tr>
@@ -646,55 +648,55 @@ const messages: Record<Key, Message> = {
             <tr><th><kbd>&lt;</kbd> <kbd>&gt;</kbd> / <kbd>Space</kbd></th><td>Slower, faster / play and pause.</td></tr>
           </tbody>
         </table>
-        <p>You can fix any value in its field. Clear times empties the kill, engage and video time fields (the URL stays, and <kbd>Z</kbd> undoes it). Save with Save and select, as with typed times.</p>
+        <p>You can fix any value in its field. <b>Clear times</b> empties the kill, engage and video time fields (the URL stays, and <kbd>Z</kbd> undoes it). Save with <b>Save and select</b>, as with typed times.</p>
         <h4>The time base</h4>
         <p>
           Times in the tables are measured from the run start (game start or the last time reset) as 0:00. Camps first spawn at 0:55 (Gromp at 1:07). The first camp's split is measured from that spawn.
         </p>`,
   "guide.record": `<h3>2. Tracking</h3>
         <ol>
-          <li>Full clear along the route. Each kill fills the Current run table (kills are detected from how your gold goes up).</li>
-          <li>Reset the time in Practice Tool and the run ends and the next begins. Just reset and full clear, again and again, and runs pile up in Past runs.</li>
+          <li>Full clear along the route. Each kill fills the <b>Current run</b> table (kills are detected from how your gold goes up).</li>
+          <li>Reset the time in Practice Tool and the run ends and the next begins. Just reset and full clear, again and again, and runs pile up in <b>Past runs</b>.</li>
         </ol>
         <ul>
           <li><strong>Completed</strong>: a run that killed every camp on the route.</li>
           <li><strong>Aborted</strong>: a run reset before that. It is kept up to the camps you killed.</li>
         </ul>
         <p>
-          If an automatic split is wrong, fix it with Split now and Undo last split in Current run. With unlimited gold on, gold doesn't go up, so kills can't be detected.
+          If an automatic split is wrong, fix it with <b>Split now</b> and <b>Undo last split</b> in <b>Current run</b>. With unlimited gold on, gold doesn't go up, so kills can't be detected.
         </p>
         <h4>Moving or deleting a run</h4>
-        <p>Use the buttons in each run's heading in Past runs (at 800 wide or less, press … in the heading). Change route and Delete ask first. Count in stats, inside an open run, switches without asking (see 6. Trend).</p>
+        <p>Use the buttons in each run's heading in <b>Past runs</b> (at 800 wide or less, press <b>…</b> in the heading). <b>Change route</b> and <b>Delete</b> ask first. <b>Count in stats</b>, inside an open run, switches without asking (see 6. Trend).</p>
         <ul>
-          <li><strong>Change route</strong>: moves a run played with the wrong route selected to the route you really played. Kills keep their order; camps are renamed in the new route's order. Recording marks and engages follow that order. Splits, deltas and stats are worked out again, and the run moves to that route's Past runs. A completed run can only move to a route with the same camp count, an aborted run only to a route its kills and marks fit.</li>
+          <li><strong>Change route</strong>: moves a run played with the wrong route selected to the route you really played. Kills keep their order; camps are renamed in the new route's order. Recording marks and engages follow that order. Splits, deltas and stats are worked out again, and the run moves to that route's <b>Past runs</b>. A completed run can only move to a route with the same camp count, an aborted run only to a route its kills and marks fit.</li>
           <li><strong>Delete</strong>: removes the run from the table and stats. This can't be undone. Recording files are kept, and so are references made from the run.</li>
         </ul>
-        <p>Fix the current run once a reset has moved it to Past runs.</p>
+        <p>Fix the current run once a reset has moved it to <b>Past runs</b>.</p>
         <h4>Editing or deleting a route</h4>
-        <p>Edit your routes in the Routes list at the bottom. Built-in routes can't change.</p>
+        <p>Edit your routes in the <b>Routes</b> list at the bottom. Built-in routes can't change.</p>
         <ul>
           <li><strong>Rename</strong>: any time. Runs and references stay.</li>
           <li><strong>Reorder</strong>: only while the route has no runs and no references. Runs count kills in camp order, so reordering a used route would mislabel past runs. For a different order, make a new route.</li>
-          <li><strong>Delete</strong>: not for the selected route or a route with references (delete them first, or make a new route). For a route with runs, move them with Change route first, or check Also delete all N of its runs in the dialog. Deleting runs can't be undone. Recording files are kept.</li>
+          <li><strong>Delete</strong>: not for the selected route or a route with references (delete them first, or make a new route). For a route with runs, move them with <b>Change route</b> first, or check <b>Also delete all N of its runs</b> in the dialog. Deleting runs can't be undone. Recording files are kept.</li>
         </ul>
         <h4>Practice you don't track</h4>
         <p>
-          For practice other than full clears (combos, gank paths, trying another route), uncheck Track at the top. While it is off, no runs are made, saved or recorded (Record can't be pressed). In Practice Tool, the status at the top turns orange, Tracking off, and Current run says so too. The setting carries over to the next launch, so check it again when you go back to full clears.
+          For practice other than full clears (combos, gank paths, trying another route), uncheck <b>Track</b> at the top. While it is off, no runs are made, saved or recorded (<b>Record</b> can't be pressed). In Practice Tool, the status at the top turns orange, <b>Tracking off</b>, and <b>Current run</b> says so too. The setting carries over to the next launch, so check it again when you go back to full clears.
         </p>
         <ul>
           <li><strong>Turning it off mid-run</strong>: the run ends there as aborted, and recording stops.</li>
-          <li><strong>Turning it on mid-run</strong>: tracking and recording start at the next time reset, not right away. Until then Current run says it starts at the next reset. Turned on before a game, it tracks from the game start.</li>
+          <li><strong>Turning it on mid-run</strong>: tracking and recording start at the next time reset, not right away. Until then <b>Current run</b> says it starts at the next reset. Turned on before a game, it tracks from the game start.</li>
         </ul>
         <h4>Pre-spawn kills left out</h4>
         <p>
-          Gold that comes in before camps spawn (undoing a buy or selling right after a reset) is not a kill. Pre-spawn kills saved by older versions are left out of the table and stats from that kill on, and Past runs shows Pre-spawn kill excluded. Such runs can't be references.
+          Gold that comes in before camps spawn (undoing a buy or selling right after a reset) is not a kill. Pre-spawn kills saved by older versions are left out of the table and stats from that kill on, and <b>Past runs</b> shows <b>Pre-spawn kill excluded</b>. Such runs can't be references.
         </p>`,
   "guide.review": `<h3>3. Review recording</h3>
         <p>
-          On Windows, the app records the game screen itself and shows the video of a run. With Track and Record checked, recording starts once it is connected to a Practice Tool game and finds the LoL window (no other mode is recorded), and stops when the game disconnects or the app closes. While recording, Recording shows at the top and Windows draws a yellow border around the LoL window (it isn't in the video). No sound is recorded.
+          On Windows, the app records the game screen itself and shows the video of a run. With <b>Track</b> and <b>Record</b> checked, recording starts once it is connected to a Practice Tool game and finds the LoL window (no other mode is recorded), and stops when the game disconnects or the app closes. While recording, <b>Recording</b> shows at the top and Windows draws a yellow border around the LoL window (it isn't in the video). No sound is recorded.
         </p>
         <p>
-          Recordings are saved in Jungle Lap in your Videos folder, one per game (1080p, 30fps, 8 Mbps, about 1.8 GB for 30 minutes). Once this app's recordings pass 20 GB, the oldest are deleted. A run is linked to the recording it started in, so a run without one shows No recording (LoL Guide recordings are not read). Pick a run in Review recording, or press Watch recording in Past runs.
+          Recordings are saved in Jungle Lap in your Videos folder, one per game (1080p, 30fps, 8 Mbps, about 1.8 GB for 30 minutes). Once this app's recordings pass 20 GB, the oldest are deleted. A run is linked to the recording it started in, so a run without one shows <b>No recording</b> (LoL Guide recordings are not read). Pick a run in <b>Review recording</b>, or press <b>Watch recording</b> in <b>Past runs</b>.
         </p>
         <h4>Keys for marks</h4>
         <table class="guide-keys">
@@ -706,80 +708,80 @@ const messages: Record<Key, Message> = {
             <tr><th><kbd>←</kbd> <kbd>→</kbd> / <kbd>Space</kbd></th><td>Back 2s, forward 2s / play and pause.</td></tr>
           </tbody>
         </table>
-        <p>Which camp a mark goes to shows in the key line under the video. The details are under How to use in Review recording.</p>
+        <p>Which camp a mark goes to shows in the key line under the video. The details are under <b>How to use</b> in <b>Review recording</b>.</p>
         <h4>Jumping to a scene</h4>
         <ul>
-          <li>Click a row of the Review recording table to play from just before that camp's fight.</li>
-          <li>Time buttons with a solid blue border play that scene of your recording. From the Past runs table, they open Review recording on that run.</li>
-          <li>Time buttons with a dotted purple border and ▶ play that scene of the reference's YouTube video. They show only when the reference has a video (Reference video in the References section).</li>
+          <li>Click a row of the <b>Review recording</b> table to play from just before that camp's fight.</li>
+          <li>Time buttons with a solid blue border play that scene of your recording. From the <b>Past runs</b> table, they open <b>Review recording</b> on that run.</li>
+          <li>Time buttons with a dotted purple border and ▶ play that scene of the reference's YouTube video. They show only when the reference has a video (<b>Reference video</b> in the <b>References</b> section).</li>
         </ul>`,
   "guide.table": `<h3>4. Reading the table</h3>
         <h4>Start with the delta</h4>
         <p>
-          The kill <strong>delta</strong> is how many seconds behind the reference you were when that camp died (+ is behind; red is slower, green faster). The last camp's delta is the whole run's (Total). Deltas of 0.5s or less are grey as noise.
+          The kill <strong>delta</strong> is how many seconds behind the reference you were when that camp died (+ is behind; red is slower, green faster). The last camp's delta is the whole run's (Total). Deltas of 0.5s or less are gray as noise.
         </p>
         <h4>Split it to find the cause</h4>
-        <p>Split +/- is how much the delta grew in that camp's split. A split is travel plus fight, and camps with a <kbd>D</kbd> mark also show overlap and real travel.</p>
+        <p><b>Split +/-</b> is how much the delta grew in that camp's split. A split is travel plus fight, and camps with a <kbd>D</kbd> mark also show overlap and real travel.</p>
         <ul>
           <li><strong>Travel</strong>: from the last camp's kill (the spawn for the first) to engaging this camp.</li>
           <li><strong>Fight</strong>: from the engage to the kill. Travel plus fight is the split, and the travel and fight deltas add up to the split +/-.</li>
           <li><strong>Overlap</strong>: from the leave (mark <kbd>D</kbd>) to the kill: time already spent heading on before the camp died.</li>
           <li><strong>Real travel</strong>: from leaving the last camp to engaging this one.</li>
         </ul>
-        <p>The seconds themselves open with Show details in the Reading heading.</p>
+        <p>The seconds themselves open with <b>Show details</b> in the <b>Breakdown</b> heading.</p>
         <p>
           Killing a camp faster can still lose time overall if you engage the next camp later. Look not only at the kill delta but at the next camp's engage delta and travel delta.
         </p>
         <h4>Biggest loss</h4>
         <p>
-          The line above the table names the split where the delta grew most against the reference, and whether travel or fight grew it. Next: below it is the first thing to check; Other things to check lists the rest. If no split lost more than 0.5s, it says so.
+          The line above the table names the split where the delta grew most against the reference, and whether travel or fight grew it. The <b>Next:</b> line below it is the first thing to check; <b>Other things to check</b> lists the rest. If no split lost more than 0.5s, it says so.
         </p>
         <h4>Where engage times come from</h4>
         <p>
-          The API has no engage time. Camps without an <kbd>A</kbd> mark use when your health started to drop (damage taken), shown as hit. That is about 0.7s after the real engage. When you and the reference got it from different sources, the travel and fight deltas get a ?.
+          The API has no engage time. Camps without an <kbd>A</kbd> mark use when your health started to drop (damage taken), shown as <b>hit</b>. That is about 0.7s after the real engage. When you and the reference got it from different sources, the travel and fight deltas get a ?.
         </p>`,
   "guide.stats": `<h3>5. Stats and practice</h3>
         <h4>What Stats shows</h4>
         <p>
-          Stats sums up the selected route's runs per camp: your best, the mean and the spread (standard deviation), for the kill (total) and for the split, plus the delta to the reference if one is selected. The camp with the largest split spread is named as the least steady split. Total spread piles up toward the later camps, so compare how steady camps are by split spread.
+          <b>Stats</b> sums up the selected route's runs per camp: your best, the average and the spread (standard deviation), for the kill (total) and for the split, plus the delta to the reference if one is selected. The camp with the largest split spread is named as the least steady split. Total spread piles up toward the later camps, so compare how steady camps are by split spread.
         </p>
         <h4>Filters</h4>
         <ul>
           <li><strong>Champion</strong>: all, one champion, or unknown (runs where it couldn't be read).</li>
           <li><strong>Period</strong>: all, today, last 10, or last 30.</li>
-          <li><strong>Aborted runs</strong>: by default only completed runs count. Check Include aborted runs up to the camps they reached to count aborted runs up to the camps they killed. Each camp's run count is then the runs that reached it.</li>
+          <li><strong>Aborted runs</strong>: by default only completed runs count. Check <b>Include aborted runs up to the camps they reached</b> to count aborted runs up to the camps they killed. Each camp's run count is then the runs that reached it.</li>
         </ul>
         <p>
           Last N is the N newest of the runs being counted: completed ones only, or completed and aborted together if aborted are included. Runs without a valid kill (only a pre-spawn kill) and the running run aren't counted. The excluded and pre-spawn kill counts above the table also count only from the oldest of those N.
         </p>
         <h4>How to practice</h4>
         <ol>
-          <li>In Stats, find the camps with a large delta to the reference (weak) and a large split spread (unsteady).</li>
+          <li>In <b>Stats</b>, find the camps with a large delta to the reference (weak) and a large split spread (unsteady).</li>
           <li>On the next full clear, focus on that camp.</li>
           <li>Review the recording, mark <kbd>A</kbd> and <kbd>D</kbd>, and see whether travel or fight lost the time.</li>
-          <li>After a while, set Period to Last 10 and see whether that camp's mean and spread changed. Trend also shows whether you improved.</li>
+          <li>After a while, set <b>Period</b> to <b>Last 10</b> and see whether that camp's average and spread changed. <b>Trend</b> also shows whether you improved.</li>
         </ol>`,
   "guide.trend": `<h3>6. Trend</h3>
         <p>
-          Trend draws the clear time of the route's completed runs (the last camp's kill, from the run start) as a line in the order they were tracked. The reference is a dotted line, the best a double circle and the latest a thick ring, labelled Best and Latest beside them. Excluded runs get a small × on the bottom axis. Aborted runs are left out. Old runs without a date are placed in order too, with an empty date.
+          <b>Trend</b> draws the clear time of the route's completed runs (the last camp's kill, from the run start) as a line in the order they were tracked. The reference is a dotted line, the best a double circle and the latest a thick ring, labeled <b>Best</b> and <b>Latest</b> beside them. Excluded runs get a small × on the bottom axis. Aborted runs are left out. Old runs without a date are placed in order too, with an empty date.
         </p>
         <h4>What you can choose</h4>
         <ul>
           <li><strong>Trend route</strong>: chosen apart from the route at the top. At launch it is the route of the latest run.</li>
           <li><strong>Champion</strong>: as in Stats, all, one champion, or unknown. At launch it is the latest run's champion (All if that is unknown).</li>
           <li>A route and champion you pick are kept until the app closes. At the next launch they follow the latest run again.</li>
-          <li><strong>Compare</strong>: how many first and latest runs to average (3 by default). It carries over to the next launch. With few completed runs it drops to half of them, so first and latest don't overlap. With one completed run nothing is compared, and that run shows as the best.</li>
+          <li><strong>Runs to compare</strong>: how many first and latest runs to average (3 by default). It carries over to the next launch. With few completed runs it drops to half of them, so first and latest don't overlap. With one completed run nothing is compared, and that run shows as the best.</li>
           <li><strong>Reference</strong>: one of the route's references. If the reference at the top is for that route, it starts as that one.</li>
         </ul>
         <h4>Reading it</h4>
         <ul>
-          <li>The numbers on top are the mean of the last N (delta to the reference and change since the first N), the best (delta to the reference), the mean of the first N, and the reference's clear time.</li>
-          <li>Change per split shows, for each split from one kill to the next (from the spawn for the first), the mean of the first N and the last N, the best, the reference, latest − ref, and the change since the first. A + (red) latest − ref is a split you can still improve; the largest shows as Next: above the table. A − since first is a split that got faster (no colour, since it compares you with your past self).</li>
-          <li>Click a point on the chart, or a run number such as #14 in Time per run, to open that run. If the route at the top matches and the run is in Past runs, it opens there; otherwise in Review recording.</li>
+          <li>The numbers on top are the average of the last N (delta to the reference and change since the first N), the best (delta to the reference), the average of the first N, and the reference's clear time.</li>
+          <li><b>Change per split</b> shows, for each split from one kill to the next (from the spawn for the first), the average of the first N and the last N, the best, the reference, latest − ref, and the change since the first. A + (red) latest − ref is a split you can still improve; the largest shows as <b>Next:</b> above the table. A − since first is a split that got faster (no color, since it compares you with your past self).</li>
+          <li>Click a point on the chart, or a run number such as #14 in <b>Time per run</b>, to open that run. If the route at the top matches and the run is in <b>Past runs</b>, it opens there; otherwise in <b>Review recording</b>.</li>
         </ul>
         <h4>Leaving outliers out</h4>
         <p>
-          For an old run whose detection was off, or an accident (a 50s split, say), uncheck Count in stats in Time per run under Trend, or inside the run in Past runs. An excluded run leaves the trend and stats (best, mean, spread) but isn't deleted; it stays in the table and Past runs marked Excluded. Check it again any time to bring it back, so nothing asks first. Leave the current run out once a reset ends it.
+          For an old run whose detection was off, or an accident (a 50s split, say), uncheck <b>Count in stats</b> in <b>Time per run</b> under <b>Trend</b>, or inside the run in <b>Past runs</b>. An excluded run leaves the trend and stats (best, average, spread) but isn't deleted; it stays in the table and <b>Past runs</b> marked <b>Excluded</b>. Check it again any time to bring it back, so nothing asks first. Leave the current run out once a reset ends it.
         </p>`,
   "guide.about": `<h3>About this app</h3>
         <p>
@@ -789,7 +791,7 @@ const messages: Record<Key, Message> = {
           <li>It never writes to the game or automates input. It only reads your own numbers from the Live Client Data API that the game serves on your PC.</li>
           <li>It tracks only in Practice Tool. What it saves stays on this PC and is never sent anywhere. Reference videos play through YouTube's embed.</li>
           <li>MIT license. The source is on GitHub at kumewata/jungle-lap.</li>
-          <li>Switch the language with Language at the very bottom of the page (the OS language by default).</li>
+          <li>Switch the language with <b>Language</b> at the very bottom of the page (your system language by default).</li>
         </ul>`,
 };
 

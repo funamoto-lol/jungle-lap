@@ -1,6 +1,6 @@
 // The trend section: a route's clear time over its completed trials, the
 // first trials against the latest, and the same per segment.
-import { t } from "./i18n/index.ts";
+import { decimal, t } from "./i18n/index.ts";
 import { type Camp, NOISE, campLabel, cellSeconds, clock, dateTime, delta, signed, tile, tileRow } from "./splits.ts";
 import type { ChampionFilter } from "./stats.ts";
 
@@ -48,7 +48,7 @@ export type Trend = {
 /** The choices of how many trials the first and recent averages take. */
 export function countOptions(n: number): [string, string][] {
   const counts = [...new Set([1, 2, 3, 5, 10, n])].sort((a, b) => a - b);
-  return counts.map((c) => [String(c), t("count.times", { count: c })]);
+  return counts.map((c) => [String(c), t("trend.n.option", { count: c })]);
 }
 
 // Without the DOM, so the tests can run it.
@@ -121,7 +121,7 @@ export function trendChart(trend: Trend, width: number): string {
   const spanW = Math.max(plotW - 2 * inset, 0);
   const x = (n: number) => pad.left + inset + (last === first ? spanW / 2 : ((n - first) / (last - first)) * spanW);
   const y = (v: number) => pad.top + ((hi - v) / (hi - lo)) * plotH;
-  const f = (v: number) => v.toFixed(1);
+  const f = (v: number) => decimal(v);
   const bottom = pad.top + plotH;
 
   const yTicks: string[] = [];
@@ -337,7 +337,7 @@ export function trialTable(
         <td class="text">${trialDate(trial.started_at_ms)}</td>
         <td class="text">${escape(trial.champion ?? "")}</td>
         <td class="clear group-start">${clock(trial.clear)}</td>
-        ${trial.segments.map((s) => `<td>${s.toFixed(1)}</td>`).join("")}
+        ${trial.segments.map((s) => `<td>${decimal(s)}</td>`).join("")}
       </tr>`;
     })
     .join("");

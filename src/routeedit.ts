@@ -81,7 +81,7 @@ export function routeListHtml(routes: Route[], uses: RouteUse[], state: { select
         : `<span class="row-actions"><button type="button" class="link" data-route-edit="rename" data-route="${escapeAttr(r.id)}" title="${escapeAttr(t("route.rename.title"))}">${escapeHtml(t("route.rename"))}</button>` +
           `<button type="button" class="link" data-route-edit="reorder" data-route="${escapeAttr(r.id)}" title="${escapeAttr(locks.reorder ?? t("route.reorder.title"))}"${locks.reorder ? " disabled" : ""}>${escapeHtml(t("route.reorder"))}</button>` +
           `<button type="button" class="link danger" data-route-edit="delete" data-route="${escapeAttr(r.id)}" title="${escapeAttr(locks.delete ?? t("route.delete.title"))}"${locks.delete ? " disabled" : ""}>${escapeHtml(t("common.delete"))}</button></span>`;
-      return `<li${r.id === state.selected ? ` class="selected"` : ""}><span class="row-main"><strong>${escapeHtml(routeName(r))}</strong> <span class="hint">${campLineHtml(r.camps)}${t("sep.item")}${escapeHtml(info)}</span></span>${buttons}</li>`;
+      return `<li${r.id === state.selected ? ` class="selected"` : ""}><span class="row-main"><strong>${escapeHtml(routeName(r))}</strong>${r.id === state.selected ? `<span class="selected-tag">${escapeHtml(t("route.selected"))}</span>` : ""} <span class="hint">${campLineHtml(r.camps)}${t("sep.item")}${escapeHtml(info)}</span></span>${buttons}</li>`;
     })
     .join("");
 }

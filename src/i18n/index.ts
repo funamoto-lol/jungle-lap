@@ -79,11 +79,19 @@ const DEFAULT_FORMAT: Format = {
     const pad = (n: number) => String(n).padStart(2, "0");
     return `${day} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
   },
+  dateTimeLong: (date, locale) => date.toLocaleString(locale),
+  decimal: (value, digits, locale) =>
+    new Intl.NumberFormat(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: false }).format(value),
 };
 
 /** How the language shown writes `what` (src/i18n/types.ts `Format`). */
 export function format<K extends keyof Format>(what: K): Format[K] {
   return current.format?.[what] ?? DEFAULT_FORMAT[what];
+}
+
+/** Seconds and other measured numbers, in the language shown: "12.3". */
+export function decimal(value: number, digits = 1): string {
+  return format("decimal")(value, digits, current.locale);
 }
 
 /** The values an element gives its text in `data-i18n-args` (JSON), if any. */

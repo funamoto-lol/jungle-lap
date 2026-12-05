@@ -279,6 +279,11 @@ function renderLanguagePicker(chosen: string | null) {
  * Shows `code` from now on: the static page, then everything drawn in code
  * (src/review.ts listens for `language-changed`). Typed values stay.
  */
+/** Shows the page, hidden from the first paint by `starting` (index.html). */
+function showPage() {
+  document.documentElement.classList.remove("starting");
+}
+
 function applyLanguage(code: string) {
   if (!setLanguage(code)) return;
   translatePage();
@@ -765,6 +770,9 @@ window.addEventListener("DOMContentLoaded", async () => {
   $("guide-open").addEventListener("click", () => guide.showModal());
   $("guide-close").addEventListener("click", () => guide.close());
   // The OS's language until the settings say otherwise (the first snapshot).
+  // The page stays hidden until then, so a language chosen in the settings
+  // does not flash in from the OS's; a slow or failed first call shows it anyway.
+  window.setTimeout(showPage, 1500);
   setLanguage(osLanguage());
   translatePage();
   renderCampButtons();
@@ -1039,4 +1047,5 @@ window.addEventListener("DOMContentLoaded", async () => {
 
   await listen<Snapshot>("snapshot", (e) => render(e.payload));
   await call("get_snapshot", { utcOffsetMinutes: -new Date().getTimezoneOffset() });
+  showPage();
 });
