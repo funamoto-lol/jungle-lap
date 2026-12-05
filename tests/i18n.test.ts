@@ -100,6 +100,8 @@ test("values go where the language puts them, and plurals follow the count", () 
     assert.equal(t("trial.camps", { count: 3 }), "3 camps");
     assert.equal(t("use.trials", { count: 2 }), "2 runs");
     assert.equal(t("delta.upTo", { camp: "Gromp" }), "To Gromp");
+    assert.match(t("route.dialog.trialsNote", { count: 1 }), /^This route has 1 run\. To keep it,/);
+    assert.match(t("route.dialog.trialsNote", { count: 2 }), /^This route has 2 runs\. To keep them,/);
   } finally {
     setLanguage("ja");
   }

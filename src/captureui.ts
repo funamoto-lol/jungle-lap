@@ -35,8 +35,11 @@ let command: (func: string, args?: unknown[]) => void = () => {};
 let playback: Playback = { time: 0, at: 0, rate: 1, playing: false };
 /** The edits that undo each key press, latest last. */
 let undoStack: Edit[][] = [];
-/** Why the player cannot play the video; key press messages never hide it. */
-let playerError = "";
+/**
+ * The player's error code while it cannot play the video; key press messages
+ * never hide it. Kept as the code, so it is said in the language shown.
+ */
+let playerError: string | null = null;
 
 const inputs = (name: "time" | "start") => [
   ...$("reference-fields").querySelectorAll<HTMLInputElement>(`input[name="${name}"]`),
@@ -58,7 +61,7 @@ function writeDraft(d: Draft) {
 }
 
 function note(text: string) {
-  $("capture-note").textContent = text || playerError;
+  $("capture-note").textContent = text || (playerError === null ? "" : t("capture.playerError", { code: playerError }));
 }
 
 function isOpen(): boolean {
@@ -72,6 +75,15 @@ function now(): number {
 /** Forgets the key presses to undo: the form now holds another reference or route. */
 export function resetCapture() {
   undoStack = [];
+  note("");
+  $("capture-last").textContent = "";
+}
+
+/**
+ * Says the notes again in the language just chosen. The last press's line
+ * goes (it was written in the old one); its undo stays.
+ */
+export function relabelCapture() {
   note("");
   $("capture-last").textContent = "";
 }
@@ -131,7 +143,7 @@ function open() {
   $("capture").hidden = false;
   $<HTMLIFrameElement>("capture-frame").src = embedUrl(id, from, false);
   playback = { time: from, at: performance.now(), rate: 1, playing: false };
-  playerError = "";
+  playerError = null;
   note("");
   $("capture").focus({ preventScroll: true });
   $("capture").scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -206,7 +218,7 @@ export function installCapture(options: { route: () => Camp[]; changed: () => vo
   const frame = $<HTMLIFrameElement>("capture-frame");
   command = connect(frame, (event, info) => {
     if (event === "onError") {
-      playerError = t("capture.playerError", { code: String(info) });
+      playerError = String(info);
       note("");
     }
     if (event === "onPlaybackRateChange" && typeof info === "number") {

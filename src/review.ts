@@ -418,6 +418,7 @@ window.addEventListener("DOMContentLoaded", () => {
     renderSpan();
     renderPlayhead();
     showNote(null);
+    showError(null);
   });
   $("review-refresh").addEventListener("click", async () => {
     await loadTrials();

@@ -14,6 +14,8 @@ const messages = {
   "punct.end": "。",
   "sep.names": "",
   "sep.between": "",
+  /** Between a bold lead-in and its sentence. */
+  "sep.lead": "　",
 
   // ── 共通 ──
   "common.close": "閉じる",

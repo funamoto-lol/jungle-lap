@@ -28,6 +28,8 @@ let loaded: string | null = null;
 let ready = false;
 /** The last known playback second, to open the same moment in a browser. */
 let at = 0;
+/** The video second the player was last asked to start at, as the panel says. */
+let from = 0;
 
 function frame(): HTMLIFrameElement {
   return $<HTMLIFrameElement>("ref-video-frame");
@@ -104,8 +106,16 @@ export function play(seconds: number) {
     frame().src = embedUrl(id, seconds);
   }
   showNote(null);
+  from = seconds;
   $("ref-video-at").textContent = t("refVideo.at", { time: videoClock(seconds) });
   panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+/** Says the panel's line again in the language just chosen; an old note goes. */
+export function relabelRefPlayer() {
+  if ($("ref-video").hidden) return;
+  $("ref-video-at").textContent = t("refVideo.at", { time: videoClock(from) });
+  showNote(null);
 }
 
 /** YouTube's player error codes, for what to tell the user. */

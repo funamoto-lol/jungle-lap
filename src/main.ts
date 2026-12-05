@@ -22,9 +22,9 @@ import {
   splitTable,
   statusLabel,
 } from "./splits";
-import { refVideoOption, setReference } from "./refplayer";
+import { refVideoOption, relabelRefPlayer, setReference } from "./refplayer";
 import { anchorLabel, parseClock, videoClock } from "./refvideo";
-import { installCapture, resetCapture } from "./captureui";
+import { installCapture, relabelCapture, resetCapture } from "./captureui";
 import { installTrialEdit } from "./trialedit";
 import { saveThenReset } from "./form";
 import { type BackendMessage, type Field, errorMessage, errorParts, messageText } from "./errors";
@@ -134,7 +134,7 @@ function setOptions(select: HTMLSelectElement, options: [string, string][], sele
   const key = JSON.stringify(options);
   if (select.dataset.key !== key) {
     select.innerHTML = options
-      .map(([value, label]) => `<option value="${escapeHtml(value)}">${escapeHtml(label)}</option>`)
+      .map(([value, label]) => `<option value="${escapeAttr(value)}">${escapeHtml(label)}</option>`)
       .join("");
     select.dataset.key = key;
   }
@@ -244,7 +244,7 @@ function showAnchorLabel() {
 /** 「はじめに」 in place of the current trial on first use (DESIGN.md「節の並び」). */
 function firstRunHtml(): string {
   return `<div class="first-run">
-  <p><strong>${t("firstRun.title")}</strong>　${t("firstRun.text")}</p>
+  <p><strong>${t("firstRun.title")}</strong>${t("sep.lead")}${t("firstRun.text")}</p>
   <a class="button primary" href="#reference-form-title">${t("firstRun.action")}</a>
 </div>`;
 }
@@ -287,7 +287,11 @@ function applyLanguage(code: string) {
   labelRouteForm();
   labelReferenceForm();
   showAnchorLabel();
-  resetCapture();
+  relabelCapture();
+  relabelRefPlayer();
+  // Errors shown were written in the old language; trying again says them in the new one.
+  clearFieldErrors(document.body);
+  for (const id of ["error", "reference-form-error", "reference-trial-form-error", "route-form-error"]) $(id).hidden = true;
   window.dispatchEvent(new CustomEvent("language-changed", { detail: { code } }));
 }
 
@@ -437,7 +441,7 @@ function renderStats(s: Snapshot) {
   setOptions($("stats-period"), periods(), periodValue(filter.period));
   $<HTMLInputElement>("stats-aborted").checked = filter.include_aborted;
   $("stats-body").innerHTML = statsBody(s.stats, filter);
-  const names = s.stats.champions.map((n) => `<option value="${escapeHtml(n)}"></option>`).join("");
+  const names = s.stats.champions.map((n) => `<option value="${escapeAttr(n)}"></option>`).join("");
   if ($("champion-names").innerHTML !== names) $("champion-names").innerHTML = names;
 }
 

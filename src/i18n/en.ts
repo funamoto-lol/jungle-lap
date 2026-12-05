@@ -14,6 +14,7 @@ const messages: Record<Key, Message> = {
   "punct.end": ".",
   "sep.names": ", ",
   "sep.between": " ",
+  "sep.lead": " ",
 
   // ── Common ──
   "common.close": "Close",
@@ -233,8 +234,8 @@ const messages: Record<Key, Message> = {
     one: "{count} run with a pre-spawn kill is counted only up to that kill.",
     other: "{count} runs with a pre-spawn kill are counted only up to that kill.",
   },
-  "stats.line.excludedEarly": "{excluded} excluded and {early} with a pre-spawn kill aren't counted.",
-  "stats.line.excludedEarlyAborted": "{excluded} excluded aren't counted; {early} with a pre-spawn kill are counted up to that kill.",
+  "stats.line.excludedEarly": "Not counted: {excluded} excluded, {early} with a pre-spawn kill.",
+  "stats.line.excludedEarlyAborted": "Not counted: {excluded} excluded. Counted up to the pre-spawn kill: {early}.",
   "stats.total.none": "No run reached the last camp, so there is no clear time yet. Full clear to see it.",
   "stats.total.caption": "Clear time ({camp} kill)",
   "tile.vsRef": "vs ref {delta}",
@@ -501,8 +502,11 @@ const messages: Record<Key, Message> = {
   "route.dialog.withTrials": { one: "Also delete its {count} run", other: "Also delete all {count} of its runs" },
   "route.dialog.renameNote": "Runs and references stay; only the route's name changes.",
   "route.dialog.renameOk": "Rename",
-  "route.dialog.trialsNote":
-    "This route has {count} runs. To keep them, move them with Change route in Past runs before deleting. Deleting the runs too keeps the recording files but can't be undone.",
+  "route.dialog.trialsNote": {
+    one: "This route has {count} run. To keep it, move it with Change route in Past runs before deleting. Deleting the run too keeps the recording file but can't be undone.",
+    other:
+      "This route has {count} runs. To keep them, move them with Change route in Past runs before deleting. Deleting the runs too keeps the recording files but can't be undone.",
+  },
   "route.dialog.unusedNote": "No runs or references use this route. This can't be undone.",
 
   // ── Moving and deleting runs ──
@@ -571,7 +575,7 @@ const messages: Record<Key, Message> = {
   "error.markFailed": "Couldn't set the mark",
   "error.noCampAfterLast": "There is no camp after the last one",
   "error.rerouteCompletedCamps": "A completed run can only move to a route with the same camp count ({kills})",
-  "error.rerouteTooManyKills": "It has {kills} kills, so it can't move to a route with {camps} camps",
+  "error.rerouteTooManyKills": "It has {kills} kills, more than the {camps}-camp route has camps",
   "error.rerouteMarkOutside": "A marked camp isn't on the new route, so it can't move",
   "error.badClock": "Not a time: {text} (e.g. 1:42)",
   "error.killMissing": "Enter the kill (e.g. 1:42)",
