@@ -1265,6 +1265,29 @@ button.link.trial-no {
   font-size: var(--text-md);
 }
 
+/* Under the history: how many are shown, あと 10 件見る and すべて見る. */
+.history-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.history-pager[hidden],
+.history-pager button[hidden] {
+  display: none;
+}
+
+.history-pager p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  font-family: var(--font-numeric);
+  font-variant-numeric: tabular-nums;
+}
+
 #history details.excluded > summary,
 .trend-table tr.excluded td {
   color: var(--text-muted);

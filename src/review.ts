@@ -491,7 +491,10 @@ window.addEventListener("DOMContentLoaded", () => {
   });
   $("review-trial").addEventListener("change", (e) => {
     const id = (e.target as HTMLSelectElement).value;
-    if (id) void open(Number(id), false, true);
+    if (!id) return;
+    void open(Number(id), false, true);
+    // The history shows it too, when it is older than the trials there (src/main.ts).
+    window.dispatchEvent(new CustomEvent("review-picked", { detail: { trialId: Number(id) } }));
   });
   const video = $<HTMLVideoElement>("review-video");
   video.addEventListener("loadedmetadata", () => {

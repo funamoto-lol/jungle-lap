@@ -132,6 +132,13 @@
       <section>
         <h3 data-i18n="history.title"></h3>
         <div id="history"></div>
+        <!-- The latest 10 at first (src/historypage.ts). Outside #history, so
+             rebuilding the list keeps the focus on these buttons. -->
+        <div id="history-pager" class="history-pager" hidden>
+          <p id="history-count" aria-live="polite"></p>
+          <button id="history-more" type="button"></button>
+          <button id="history-toggle" type="button"></button>
+        </div>
       </section>
 
       <!-- Right after the trial history: a run lands there, and its "録画で見る"
