@@ -232,7 +232,10 @@ PollFails ==
        THEN /\ \E extra \in BOOLEAN : Disconnect(extra)
             /\ recording' = FALSE
             /\ seen' = 0
-            /\ skip' = KeepSkip
+            \* In the middle of a practice game (last_game_time is Some), the
+            \* next trial waits for the reset or another game.
+            /\ skip' = IF lastGame # 0 /\ Mutation # "no_wait_after_dropout"
+                       THEN TRUE ELSE KeepSkip
        ELSE UNCHANGED <<cur, hasPrev, savedWaiting, savedLate, recording, seen, skip>>
     /\ UNCHANGED <<mode, game, clear, clears, resetUnseen, recordTrials, recEnabled,
                    nextId, lastGame, waiting>>
@@ -263,9 +266,8 @@ TurnTrialsOff ==
                    lastGame, nextId, seen>>
 
 \* App::select_route, as the two branches of Tracker::set_route. The
-\* recorder and `skip` are not touched by either.
+\* recorder is not touched by either.
 ChooseRouteRest ==
-    /\ skip' = KeepSkip
     /\ UNCHANGED <<mode, game, clear, clears, resetUnseen, recordTrials, recEnabled,
                    failures, lastGame, nextId, recording, seen, waiting>>
 
@@ -278,14 +280,18 @@ ChooseRouteEmpty ==
     /\ IF Mutation = "route_drops_trial"
        THEN Disconnect(FALSE)
        ELSE UNCHANGED <<cur, hasPrev, savedWaiting, savedLate>>
+    /\ skip' = KeepSkip
     /\ ChooseRouteRest
 
 \* Any other trial (a kill, or a pending cluster `extra` that the close
-\* commits), or none: closed, and `prev` forgotten.
+\* commits), or none: closed, and `prev` forgotten. When a trial was running
+\* (and so is closed), the next trial waits for the reset or another game.
 ChooseRouteCloses ==
     /\ \E extra \in BOOLEAN :
         /\ ~(cur.id # 0 /\ cur.kills = 0 /\ ~extra)
         /\ Disconnect(extra)
+    /\ skip' = IF cur.id # 0 /\ Mutation # "no_wait_after_route"
+               THEN TRUE ELSE KeepSkip
     /\ ChooseRouteRest
 
 \* set_recording
@@ -365,5 +371,9 @@ StartsAtTheReset == ~savedLate
 (*   "off_keeps_recording" set_record_trials(false) does not stop it       *)
 (*   "route_drops_trial"   set_route drops a trial with no kill and forgets*)
 (*                         `prev` (the code before PR #16)                 *)
+(*   "no_wait_after_route" a route change that closes the trial does not   *)
+(*                         set App::skip (the code before the F2 fix)      *)
+(*   "no_wait_after_dropout" a dropout mid-game does not set App::skip     *)
+(*                         (the code before the F2 fix)                    *)
 (***************************************************************************)
 =============================================================================
