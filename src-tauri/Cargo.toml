@@ -33,6 +33,9 @@ tauri-plugin-window-state = "=2.5.0"
 tauri-plugin-dialog = "=2.8.0"
 # The diagnostics zip: deflate through flate2, which Tauri already pulls in.
 zip = { version = "=9.9.0", default-features = false, features = ["deflate-flate2"] }
+# zip leaves flate2's backend to the app. On macOS another crate turns on
+# the default (miniz_oxide); on Windows nothing does, so name it here.
+flate2 = "1.1.11"
 
 # Recording the game window (src/capture/win.rs). 0.62.2 is the version
 # Tauri already pulls in on Windows.
