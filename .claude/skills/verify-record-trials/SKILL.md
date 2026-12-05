@@ -1,6 +1,6 @@
 ---
 name: verify-record-trials
-description: "Jungle Lap の「記録」の約束（記録オフのあいだと、試合の途中で記録を付けてから次の時間リセットまでは、試行を保存せず録画もしない）を TLA+ のモデル formal/record-trials で検査する。src-tauri/src/lib.rs の App::observe・App::record・App::set_record_trials・App::tracked・App::select_route、tracker.rs の Tracker::feed・close・disconnect・set_route、capture/mod.rs の Recorder::sample・stop、または poll の順番を変えるときに使う。"
+description: "Jungle Lap の「記録」の約束（記録オフのあいだと、試合の途中で記録を付けてから次の時間リセットまでは、試行を保存せず録画もしない）と、保存される試行の開始が直近の時間リセットの時刻であることを、TLA+ のモデル formal/record-trials で検査する。src-tauri/src/lib.rs の App::observe・App::record・App::set_record_trials・App::tracked・App::select_route、tracker.rs の Tracker::feed・close・disconnect・set_route、capture/mod.rs の Recorder::sample・stop、または poll の順番を変えるときに使う。"
 ---
 
 # 「記録」の約束を検査する
@@ -15,13 +15,24 @@ description: "Jungle Lap の「記録」の約束（記録オフのあいだと�
 破れると、利用者が集計に入れないと決めた練習（別ルートの試しなど）や、途中から始まったクリアが store.json に試行として入り、自己ベスト・平均・推移を汚す。
 録画は、利用者が止めたつもりのあいだにビデオフォルダへ書かれる。
 
-モデルではこれを 3 つの規則にしている（`formal/record-trials/RecordTrials.tla` の末尾）。
+もう 1 つはオーナーが 2026-12-05 に決めた約束（PR #16）である。
+
+- 保存される試行の開始は、その試行の撃破より前の直近の時間リセット（またはゲームの始まり）の時刻である。開始がリセットより遅れることも早まることもない。
+
+破れると、殴り始め・撃破・区間がリセットからではなく途中から測られ、実際より速い時刻が自己ベストや平均に入る。湧く前の判定も途中から測るので、本当の撃破が捨てられ、キャンプ名がずれる（Kiba の 16:40 と 16:47 の試行）。
+
+モデルではこれを 4 つの規則にしている（`formal/record-trials/RecordTrials.tla` の末尾）。
 
 | 規則 | 一文で |
 | --- | --- |
 | `NotSavedWhileWaiting` | 記録オフのあいだに見たクリアと、途中で記録を付けたクリアの試行は保存しない |
 | `NotRecordedWhileWaiting` | そのクリアのあいだは録画しない |
 | `RecordingOnlyWhileOn` | 記録オフのあいだは録画しない |
+| `StartsAtTheReset` | 保存される試行は、そのクリアのリセットかゲームの始まりのあと最初の poll で始まった試行である |
+
+`StartsAtTheReset` のために、モデルは試行に `onTime`（`Fresh` で、その poll がリセットのあと最初の poll か、つまり `resetUnseen` か）を持たせ、そうでない試行を保存したら `savedLate` を立てる。
+`Trial::started_at` は試行を始めた poll の `gameTime`（`Tracker::start(s.game_time)`）なので、「リセットのあと最初の poll で始まった」が「開始がリセットの時刻」にあたる。
+試行の撃破は、その試行を始めた clear の poll でしか足されない（次のリセットを見た poll で `feed` が閉じる）ので、「撃破より前の直近のリセット」はその clear のリセットである。
 
 ## いつ使うか
 
@@ -32,11 +43,11 @@ description: "Jungle Lap の「記録」の約束（記録オフのあいだと�
 | `PollPractice` | `src-tauri/src/lib.rs` の `App::observe` の `Reading::Practice` の枝（`new_game` と `skip` を解く箇所を含む）、`Tracker::feed`（`is_reset`・`start`・`push_kill`）、`Recorder::sample`、`Tracker::stamp_*` |
 | `PollOther`、`PollFails`、`Disconnect` | `App::observe` の `OtherMode` と `Err` の枝、`DISCONNECT_AFTER`、`Tracker::disconnect`、`Recorder::stop` |
 | `TurnTrialsOn`、`TurnTrialsOff` | `App::set_record_trials`、`App::skip`、`App::last_game_time`（モデルの `lastGame`） |
-| `ChooseRoute` | `App::select_route`（`select_route`・`save_route`・`reorder_route` のコマンドから呼ばれる）、`Tracker::set_route` |
+| `ChooseRouteEmpty`、`ChooseRouteCloses` | `App::select_route`（`select_route`・`save_route`・`reorder_route` のコマンドから呼ばれる）、`Tracker::set_route` の 2 つの枝（撃破も保留の金もない試行を残す枝と、閉じる枝） |
 | `TurnRecordingOn`、`TurnRecordingOff` | `set_recording` のコマンド |
 | `SplitByHand`、`UndoSplit` | `manual_split`・`undo_split` のコマンド、`Tracker::manual_split`・`undo` |
-| `SavesWaiting`、`KeepSkip`、`Recorded` | `App::record`、`App::recorded`、`App::tracked`、`Store::upsert_trial` |
-| `Close`、`Fresh` | `Tracker::close`、`Tracker::start` |
+| `SavesWaiting`、`SavesLate`、`KeepsClosed`、`KeepsRunning`、`KeepSkip`、`Recorded` | `App::record`、`App::recorded`、`App::tracked`、`Store::upsert_trial` |
+| `Close`、`Fresh`（`onTime` を含む） | `Tracker::close`、`Tracker::start`（`started_at` に poll の `gameTime` を入れる） |
 
 モデルの 1 歩は、`Mutex<App>` を取ってから離すまでの 1 回の呼び出しにあたる（poll の 1 回か、コマンドの 1 回）。
 ロックの外に処理を出す変更や、1 回の呼び出しを 2 回に分ける変更は、モデルの歩みの切り方そのものを変えるので、モデルを直してから検査する。
@@ -57,8 +68,8 @@ git diff --stat "$(git log --format=%H -1 --grep='(#16)$' origin/main)" -- src-t
 ## 流し方
 
 ```sh
-./formal/record-trials/run.sh            # 3 つの規則（約 12 秒）
-./formal/record-trials/run.sh --mutants  # 規則が壊れた版で落ちることも見る（約 17 秒）
+./formal/record-trials/run.sh            # 4 つの規則（約 30 秒）
+./formal/record-trials/run.sh --mutants  # 規則が壊れた版で落ちることも見る（約 37 秒）
 ```
 
 - TLC は tla2tools 1.7.4。`.mise.toml` に URL と sha256 で固定してあり、`mise install` で入る。`run.sh` も sha256 を確かめる。別の場所の jar は `TLA2TOOLS_JAR` で渡す。
@@ -100,13 +111,32 @@ TLC の結果（反例や、規則が通ったときの状態の流れ）は、p
 そのため、次の poll から新しい試行が始まり、開始がリセットより遅れた（Kiba の 16:47 で 17.3 秒、16:40 で 46.4 秒）。
 いまの `set_route` は、実行中の試行に撃破も保留の金もなければ、閉じずにルートだけを替えて `prev` を残す。選び直す前の被弾（`first_hit`）は前のルートのキャンプのものとして捨てる。撃破か保留の金があれば今までどおり閉じる。
 閉じる枝で次の poll が `prev` なしに試行を始めても `skip` を下ろさないことは、`choosing_a_route_after_a_kill_while_awaiting_the_reset_keeps_waiting` が確かめる（モデルは `sk == skip /\ ~isReset /\ ~newGame` でこれを前提にしているので、コードのこの守りを外しても検出しない）。
-モデルの `ChooseRoute` も同じ 2 つの枝にした（`cur.kills = 0 /\ ~extra` なら `cur`・`hasPrev`・`savedWaiting` を変えない）。
-約束の 3 規則は開始の時刻を扱わないので、`expected.txt` は変わらない。
-開始の時刻は `src-tauri/src/lib.rs` の `choosing_a_route_after_the_reset_keeps_the_reset_as_the_start` が受け持つ。
+モデルも同じ 2 つの枝を `ChooseRouteEmpty`（撃破のない試行を残す。`cur`・`hasPrev`・`savedWaiting`・`savedLate` を変えない）と `ChooseRouteCloses`（撃破か保留の金 `extra` がある試行を閉じる）に分けた。
+直す前の動きは `Mutation = "route_drops_trial"`（`ChooseRouteEmpty` でも試行を捨てて `prev` を忘れる）で再現でき、`StartsAtTheReset` が次の反例で落ちる。
+
+`Initial GameStarts PollPractice ChooseRouteEmpty PollPractice PollPractice`
+
+16:47 の手順で言うと、時間リセット（`GameStarts`）→ リセットのあとの poll で試行が始まる（`PollPractice`）→ 店でルートを blue-6 に選び直し、撃破のない試行が捨てられる（`ChooseRouteEmpty`）→ 次の poll が `prev` なしに試行を始める（17.3 秒遅れ。`PollPractice`）→ ブルーを倒した poll で、その試行が保存される（`PollPractice`）。
+コードの側では、`src-tauri/src/lib.rs` の `choosing_a_route_after_the_reset_keeps_the_reset_as_the_start` が同じ手順を実データの値で確かめる。
+
+## 発見 F2（2026-12-05 に見つけた。直していない）
+
+`StartsAtTheReset` は今のコードでも破れる。`expected.txt` はその反例を記録している。
+
+`Initial GameStarts PollPractice ChooseRouteCloses PollPractice PollPractice`
+
+手順：時間リセットのあと試行が始まる → キャンプの金が入り、撃破にまだならない（保留の金）うちにルートを選び直す → `set_route` は閉じる枝に入り、保留の金を撃破にしてその試行を保存し、`prev` を忘れる → 次の poll がリセットなしに新しい試行を始める → そのあとの撃破で、クリアの途中から始まった試行が保存される。
+`src-tauri/src/lib.rs` の書き方で 1 歩ずつ起こすと再現した（開始 0.0 の試行と、開始 71.0 の試行が保存された。テストは製品のコードに入れていない）。
+撃破のあとに選び直したとき（`ChooseRouteCloses`）と、API の取得が `DISCONNECT_AFTER` 回続けて失敗したとき（`PollFails` の `Disconnect`）も、`prev` が消えて次の poll が途中から試行を始めるので、同じ道筋になる（コードを読んで確かめた。TLC は最短の 1 つだけを示す）。
+どれも PR #16 より前からある動きで、PR #16 が直した 16:47 の道筋（`ChooseRouteEmpty`）とは別である。
+直し方（例えば、閉じる枝の `set_route` と試合の途中の切断のあとは、`App::skip` のように次のリセットまで保存しない）はオーナーが決める。直したら `expected.txt` を `PASS` にし、`route_drops_trial` が引き続き落ちることを確かめる。
 
 ## 範囲と前提
 
-- 有界である。`RecordTrials.cfg` の値で、クリアは 4 回まで、試行は 6 個まで、ルートのキャンプは 2 つ、`DISCONNECT_AFTER` は 2 回（コードの 8 回と、間に挟まる出来事の順番は同じ）。約 14 万状態を全部たどる。
+- 有界である。`RecordTrials.cfg` の値で、クリアは 4 回まで、試行は 6 個まで、ルートのキャンプは 2 つ、`DISCONNECT_AFTER` は 2 回（コードの 8 回と、間に挟まる出来事の順番は同じ）。約 33 万状態を全部たどる。
+- 時刻は扱わない。`StartsAtTheReset` の「開始がリセットの時刻」は「リセットのあと最初の practice の poll で始まった」で表す。リセットとその poll のあいだの時間（遅い poll、`DISCONNECT_AFTER` 回に届かない失敗）は、開始の遅れとして見えない。`reset_tolerance` 以内の時刻の戻りも扱わない。
+- `StartsAtTheReset` は、リセットを見たのに試行を始め直さない誤り（開始が早まる側）を、「リセットとゲームの始まりは、次の practice の poll で必ず見つかる」という前提に任せている。モデルでは、リセットを見た poll は必ず試行を始め直す。
+- 手で付けた撃破（`SplitByHand`）が、ゲームのリセットのあと次の poll より前に押された場合、その撃破は新しいクリアのものだが、モデルはその試行を前のクリアの試行として数える（アプリからはまだリセットが見えないため）。
 - リセットとゲームの始まりは、次の practice の poll で必ず見つかるとする（`Tracker::is_reset` の検出の正しさは、tracker.rs の fixture のテストが受け持つ）。
 - 新しい試合の最初の poll の `gameTime` は、前の試合の最後の poll より `reset_tolerance` 以上小さいとする（`App::observe` の `new_game`）。前の試合を 1 秒以内に抜けた場合は、この前提が崩れ、次の試合が最初のリセットまで記録されない（保存しすぎる側には倒れない）。
 - 撃破の時刻、被弾、チャンピオン、試行と録画の結び付け（`stamp_recording`）、終わった試行の削除・付け替え・集計外、アプリの終了は扱わない。

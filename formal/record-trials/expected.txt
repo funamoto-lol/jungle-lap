@@ -1,6 +1,10 @@
 # rule, then PASS or VIOLATED with the actions of TLC's shortest counterexample.
-# All three hold since the F1 fix, and still with ChooseRoute keeping a trial
-# that has no kill (see SKILL.md).
+# The first three hold since the F1 fix, and still with ChooseRouteEmpty keeping
+# a trial that has no kill (see SKILL.md).
+# StartsAtTheReset fails on the code as it is (finding F2 in SKILL.md): a route
+# change that closes the trial, or a dropout, lets the next poll start a trial
+# in the middle of the clear, and its later kills save it.
 NotSavedWhileWaiting PASS
 NotRecordedWhileWaiting PASS
 RecordingOnlyWhileOn PASS
+StartsAtTheReset VIOLATED Initial GameStarts PollPractice ChooseRouteCloses PollPractice PollPractice
