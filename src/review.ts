@@ -291,6 +291,8 @@ function showAt(seconds: number) {
 async function open(trialId: number, rescan = false, toStart = false) {
   try {
     render(await invoke<ReviewView>("review_open", { trialId, rescan }));
+    // "これまでの試行で開く" follows the trial open here (src/main.ts).
+    window.dispatchEvent(new CustomEvent("review-opened", { detail: { trialId } }));
     // The trial added outside the route's list goes once another is open.
     const extra = $("review-trial").querySelector("optgroup option");
     if (extra && extra.getAttribute("value") !== String(trialId)) void loadTrials();
@@ -491,10 +493,7 @@ window.addEventListener("DOMContentLoaded", () => {
   });
   $("review-trial").addEventListener("change", (e) => {
     const id = (e.target as HTMLSelectElement).value;
-    if (!id) return;
-    void open(Number(id), false, true);
-    // The history shows it too, when it is older than the trials there (src/main.ts).
-    window.dispatchEvent(new CustomEvent("review-picked", { detail: { trialId: Number(id) } }));
+    if (id) void open(Number(id), false, true);
   });
   const video = $<HTMLVideoElement>("review-video");
   video.addEventListener("loadedmetadata", () => {

@@ -26,7 +26,7 @@ import { refVideoOption, relabelRefPlayer, setReference } from "./refplayer";
 import { anchorLabel, parseClock, videoClock } from "./refvideo";
 import { installCapture, relabelCapture, resetCapture } from "./captureui";
 import { installTrialEdit } from "./trialedit";
-import { historyPager, lengthToShow, moreLabel } from "./historypage";
+import { HISTORY_PAGE, historyPager, lengthToShow } from "./historypage";
 import { saveThenReset } from "./form";
 import { type BackendMessage, type Field, errorMessage, errorParts, messageText } from "./errors";
 import { setLanguage, t, translatePage } from "./i18n";
@@ -403,6 +403,7 @@ function render(s: Snapshot) {
     historyEl.dataset.key = historyHtml;
   }
   renderHistoryPager(s.history.length, s.history_ids.length);
+  renderReviewInHistory();
 
   renderStats(s);
   renderTrend(s);
@@ -503,29 +504,33 @@ function setTrendFilter(change: Partial<TrendFilter>) {
   if (latest) void call("set_trend_filter", { filter: { ...latest.trend_filter, ...change } });
 }
 
+/** Sets a button's words and shows it, or hides it for null. */
+function showButton(id: string, label: string | null) {
+  const button = $<HTMLButtonElement>(id);
+  button.hidden = label === null;
+  if (label !== null && button.textContent !== label) button.textContent = label;
+}
+
 /**
  * The line under the history: how many of the route's trials are shown, and
- * buttons for the next page and for all of them (or back to the first page).
- * Only the words change, so a button keeps the focus.
+ * buttons for the next page, all of them and back to the first page. Only
+ * the words change, so a button keeps the focus. The line is not read out
+ * here: a run ending changes it during play (see `setHistoryLen`).
  */
 function renderHistoryPager(shown: number, total: number) {
   const pager = historyPager(shown, total);
   $("history-pager").hidden = pager.text === null;
-  const count = $("history-count");
-  // Rewriting the same words would be read out again (aria-live).
-  if (pager.text !== null && count.textContent !== pager.text) count.textContent = pager.text;
-  const more = $<HTMLButtonElement>("history-more");
-  more.hidden = pager.more === null;
-  if (pager.more !== null) more.textContent = moreLabel(shown, total);
-  more.dataset.len = String(pager.more ?? "");
-  const toggle = $<HTMLButtonElement>("history-toggle");
-  toggle.textContent = pager.toggle.label;
-  toggle.dataset.len = String(pager.toggle.len ?? "");
+  $("history-count").textContent = pager.text ?? "";
+  showButton("history-more", pager.more?.label ?? null);
+  $("history-more").dataset.len = String(pager.more?.len ?? "");
+  showButton("history-all", pager.all);
+  showButton("history-less", pager.less);
 }
 
 /**
- * Shows `len` trials (`null`: all). Showing more moves the focus to the
- * first one added, where reading goes on; showing fewer keeps it on the
+ * Shows `len` trials (`null`: all), asked by a button under the history, and
+ * says how many are shown now. Showing more moves the focus to the first
+ * one added, where reading goes on; showing fewer moves it to the next-page
  * button, brought back into view as the list shrinks above it.
  */
 async function setHistoryLen(len: number | null) {
@@ -536,8 +541,11 @@ async function setHistoryLen(len: number | null) {
     // The entries' own summaries, not those of the folds inside them.
     $("history").querySelectorAll<HTMLElement>(":scope > details > summary")[before]?.focus();
   } else {
-    $("history-toggle").scrollIntoView({ block: "nearest" });
+    const more = $("history-more");
+    more.focus({ preventScroll: true });
+    more.scrollIntoView({ block: "nearest" });
   }
+  $("history-said").textContent = $("history-count").textContent;
 }
 
 /** Opens a trial's entry in the history and brings it into view; false when it is not shown. */
@@ -552,7 +560,8 @@ function openEntry(id: number): boolean {
 }
 
 /**
- * Opens a trial picked on the trend: in the trial history when it is one of
+ * Opens a trial picked on the trend (or "これまでの試行で開く" in the review):
+ * in the trial history when it is one of
  * the route's (showing more of them when it is older than those shown), else
  * in the recording review.
  */
@@ -563,15 +572,16 @@ async function gotoTrial(id: number) {
   window.dispatchEvent(new CustomEvent("review-trial", { detail: { trialId: id } satisfies ReviewRequest }));
 }
 
+/** The trial open in the recording review (src/review.ts says when it opens one). */
+let reviewOpen: number | null = null;
+
 /**
- * A trial picked in the recording review is shown in the history too, so
- * its row (集計から外す, ルートを変える, 消す) is there when wanted. The list
- * grows without moving the focus or the page to it.
+ * "これまでの試行で開く" in the review: for a trial of the header's route, so
+ * its row (集計から外す, ルートを変える, 消す) is a press away. The history
+ * grows to it only when pressed.
  */
-function showInHistory(id: number) {
-  if (!latest || latest.history.some((trial) => trial.id === id)) return;
-  const index = latest.history_ids.indexOf(id);
-  if (index >= 0) void call("set_history_len", { len: lengthToShow(index) });
+function renderReviewInHistory() {
+  $("review-in-history").hidden = reviewOpen === null || !latest?.history_ids.includes(reviewOpen);
 }
 
 /**
@@ -961,14 +971,16 @@ window.addEventListener("DOMContentLoaded", async () => {
   // at the own time clicked in its table.
   const review = (detail: ReviewRequest) => window.dispatchEvent(new CustomEvent("review-trial", { detail }));
   $("history").addEventListener("change", onIncludeChange);
-  const pagerLen = (id: string) => () => {
-    const len = $(id).dataset.len;
-    void setHistoryLen(len ? Number(len) : null);
-  };
-  $("history-more").addEventListener("click", pagerLen("history-more"));
-  $("history-toggle").addEventListener("click", pagerLen("history-toggle"));
-  // A trial picked in the recording review (src/review.ts).
-  window.addEventListener("review-picked", (e) => showInHistory((e as CustomEvent<{ trialId: number }>).detail.trialId));
+  $("history-more").addEventListener("click", () => void setHistoryLen(Number($("history-more").dataset.len)));
+  $("history-all").addEventListener("click", () => void setHistoryLen(null));
+  $("history-less").addEventListener("click", () => void setHistoryLen(HISTORY_PAGE));
+  window.addEventListener("review-opened", (e) => {
+    reviewOpen = (e as CustomEvent<{ trialId: number }>).detail.trialId;
+    renderReviewInHistory();
+  });
+  $("review-in-history").addEventListener("click", () => {
+    if (reviewOpen !== null) void gotoTrial(reviewOpen);
+  });
   // The "…" menu of a history entry (800px and below): open it without
   // toggling the entry, and close it once one of its actions is chosen.
   // A press outside an open "…" menu only closes the menu: the click that

@@ -1265,7 +1265,14 @@ button.link.trial-no {
   font-size: var(--text-md);
 }
 
-/* Under the history: how many are shown, あと 10 件見る and すべて見る. */
+/* A trial opened from the trend lands clear of the sticky header (two rows
+   at 960 and below), its heading and focus ring in view. */
+#history > details,
+.history-pager button {
+  scroll-margin-top: 106px;
+}
+
+/* Under the history: how many are shown, and the buttons to show more or fewer. */
 .history-pager {
   display: flex;
   flex-wrap: wrap;

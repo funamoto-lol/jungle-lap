@@ -105,8 +105,8 @@ const messages = {
   "history.empty": "まだ試行がない。練習ツールでフルクリアすると、ここにたまる。",
   "history.shown": "直近 {shown} 件を表示中（全 {count} 件）",
   "history.shownAll": "全 {count} 件を表示中",
-  "history.more": "あと {count} 件見る",
-  "history.all": "すべて見る",
+  "history.more": "あと {count} 件出す",
+  "history.all": "すべて出す",
   "history.less": "直近 {count} 件に戻す",
   "trial.championUnknown": "チャンピオン不明",
   "trial.camps": "{count} キャンプ",
@@ -339,6 +339,8 @@ const messages = {
   "review.title": "録画で見直す",
   "review.refresh": "読み直す",
   "review.refresh.title": "試行と録画を読み直す",
+  "review.inHistory": "これまでの試行で開く",
+  "review.inHistory.title": "この試行を「これまでの試行」で開く（集計から外す、ルートを変える、消す）",
   "review.empty": "このルートの試行はまだない。練習ツールでフルクリアすると、ここで見直せる。",
   "review.trial": "試行",
   "review.outside.route": "ほかのルートの試行",
@@ -662,7 +664,7 @@ const messages = {
   "guide.record": `<h3>2. 記録</h3>
         <ol>
           <li>ルートどおりにフルクリアする。キャンプを倒すたびに「現在の試行」の表が埋まる（撃破はゴールドの増え方で検知する）。</li>
-          <li>練習ツールで時間をリセットすると、試行が区切られて次の試行が始まる。リセットとフルクリアを繰り返すだけで、試行が「これまでの試行」にたまる。「これまでの試行」は直近 10 件から出し、下の「あと 10 件見る」「すべて見る」で古い試行も出す。アプリを開き直すか、上部でルートを選び直すと、直近 10 件に戻る。</li>
+          <li>練習ツールで時間をリセットすると、試行が区切られて次の試行が始まる。リセットとフルクリアを繰り返すだけで、試行が「これまでの試行」にたまる。「これまでの試行」は直近の数件から出し、下のボタンで古い試行も出す。アプリを開き直すか、上部でルートを選び直すと、直近の数件に戻る。</li>
         </ol>
         <ul>
           <li><strong>完走</strong>：ルートのキャンプをすべて倒した試行。</li>

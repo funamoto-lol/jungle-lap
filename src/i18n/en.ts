@@ -340,6 +340,8 @@ const messages: Record<Key, Message> = {
   "review.title": "Review recording",
   "review.refresh": "Reload",
   "review.refresh.title": "Reload runs and recordings",
+  "review.inHistory": "Open in Past runs",
+  "review.inHistory.title": "Open this run in ‘Past runs’ (count in stats, change route, delete)",
   "review.empty": "No runs on this route yet. Full clear in Practice Tool to review the run here.",
   "review.trial": "Run",
   "review.outside.route": "Other route",
@@ -665,7 +667,7 @@ const messages: Record<Key, Message> = {
   "guide.record": `<h3>2. Tracking</h3>
         <ol>
           <li>Full clear along the route. Each kill fills the <b>Current run</b> table (kills are detected from how your gold goes up).</li>
-          <li>Reset the time in Practice Tool and the run ends and the next begins. Just reset and full clear, again and again, and runs pile up in <b>Past runs</b>. <b>Past runs</b> shows the latest 10; <b>Show 10 more</b> and <b>Show all</b> under it bring up older runs. Reopening the app or choosing another route at the top goes back to the latest 10.</li>
+          <li>Reset the time in Practice Tool and the run ends and the next begins. Just reset and full clear, again and again, and runs pile up in <b>Past runs</b>. <b>Past runs</b> starts with the latest few; the buttons under it bring up older runs. Reopening the app or choosing another route at the top goes back to the latest few.</li>
         </ol>
         <ul>
           <li><strong>Completed</strong>: a run that killed every camp on the route.</li>
