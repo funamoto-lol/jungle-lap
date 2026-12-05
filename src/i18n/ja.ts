@@ -335,7 +335,9 @@ const messages = {
   "review.refresh": "読み直す",
   "review.refresh.title": "試行と録画を読み直す",
   "review.empty": "このルートの試行はまだない。練習ツールでフルクリアすると、ここで見直せる。",
-  "review.outside": "ほかのルートか古い試行",
+  "review.trial": "試行",
+  "review.outside.route": "ほかのルートの試行",
+  "review.outside.older": "一覧より古い試行",
   "review.help.1":
     "このアプリの録画（ビデオフォルダの「Jungle Lap」）から、試行が始まったときの録画を開く。上部で選んでいるルートの試行を選ぶ（「これまでの試行」の「録画で見る」でもよい）と、その試行の開始の少し前で止め、「これまでの試行」と同じ表（お手本との累計差など）に録画の印を足して出す。行を押すと、そのキャンプの戦闘の少し前から再生する。",
   "review.help.2":

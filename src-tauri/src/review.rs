@@ -388,6 +388,9 @@ type Reviewing<'a> = State<'a, Mutex<ReviewState>>;
 /// The review picker's trials.
 #[derive(Serialize)]
 pub struct ReviewTrials {
+    /// The header's route: an `open` trial on another one is named as such,
+    /// one on it is older than the list.
+    route_id: String,
     /// Finished trials of the selected route, newest first, as the trial
     /// history narrows them.
     trials: Vec<TrialSummary>,
@@ -419,7 +422,11 @@ fn review_list(store: &Store, open: Option<u64>) -> ReviewTrials {
         .and_then(|id| store.trials.iter().find(|t| t.id == id))
         .filter(finished)
         .map(|t| trial_summary(t, store.route(&t.route_id)));
-    ReviewTrials { trials, open }
+    ReviewTrials {
+        route_id: route.id,
+        trials,
+        open,
+    }
 }
 
 /// One line of the review picker. As in the trial history, a kill before its
@@ -682,6 +689,7 @@ mod tests {
         let list = review_list(&store, None);
         // Only red's finished trials, as the trial history narrows them.
         assert_eq!(ids(&list), vec![2]);
+        assert_eq!(list.route_id, "red-6");
         assert!(list.open.is_none());
         // A blue trial opened from the trend stays named in the picker.
         let list = review_list(&store, Some(3));

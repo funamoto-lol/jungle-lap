@@ -335,8 +335,10 @@ const messages: Record<Key, Message> = {
   "review.title": "Review recording",
   "review.refresh": "Reload",
   "review.refresh.title": "Reload runs and recordings",
-  "review.empty": "No runs on this route yet. Full clear in Practice Tool, then review it here.",
-  "review.outside": "Not on this route or older",
+  "review.empty": "No runs on this route yet. Full clear in Practice Tool to review the run here.",
+  "review.trial": "Run",
+  "review.outside.route": "Other route",
+  "review.outside.older": "Older than this list",
   "review.help.1":
     "Opens the recording a run started in, from this app's recordings (Jungle Lap in your Videos folder). Pick a run of the route at the top (or use <b>Watch recording</b> in <b>Past runs</b>): the video stops just before the run starts, and the same table as <b>Past runs</b> (delta to the reference and more) shows with your marks. Click a row to play from just before that camp's fight.",
   "review.help.2":

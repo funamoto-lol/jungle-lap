@@ -21,7 +21,7 @@ import {
 import { layoutVideos, refVideoOption } from "./refplayer";
 import { errorParts } from "./errors";
 import { format, language, t } from "./i18n";
-import { type ReviewRequest, refreshRecorded } from "./ownvideo";
+import { type ReviewRequest, lacksRecording, refreshRecorded } from "./ownvideo";
 
 // Reviewing a trial on its recording. Mirrors src-tauri/src/review.rs.
 type MarkKind = "attack_start" | "leave_start";
@@ -304,11 +304,43 @@ async function open(trialId: number, rescan = false, toStart = false) {
 
 // The header's route's trials, as the trial history narrows them, and the open
 // trial when they leave it out. Mirrors `ReviewTrials` in src-tauri/src/review.rs.
-type ReviewTrials = { trials: TrialSummary[]; open: TrialSummary | null };
+type ReviewTrials = { route_id: string; trials: TrialSummary[]; open: TrialSummary | null };
 
 let trialsAsked = 0;
+// The last list read, written again when the recordings or the language change.
+let trials: ReviewTrials | null = null;
+let trialsHtml = "";
 
-const option = (trial: TrialSummary) => `<option value="${trial.id}">${escapeHtml(trialSummaryLabel(trial))}</option>`;
+const listedTrials = (list: ReviewTrials) => [...list.trials, ...(list.open ? [list.open] : [])];
+
+// One line of the picker: the route only where the list is not of one route,
+// and "録画なし" as in the trial history.
+function option(trial: TrialSummary, route: boolean): string {
+  const label = trialSummaryLabel(trial, { route }) + (lacksRecording(trial.id) ? t("sep.item") + t("trial.noRecording") : "");
+  return `<option value="${trial.id}">${escapeHtml(label)}</option>`;
+}
+
+/** Writes the picker from `trials`, leaving it alone when nothing changed (an open picker stays open). */
+function renderTrials() {
+  if (!trials) return;
+  const list = trials;
+  const select = $<HTMLSelectElement>("review-trial");
+  const otherRoute = !!list.open && list.open.route_id !== list.route_id;
+  const group = t(otherRoute ? "review.outside.route" : "review.outside.older");
+  const html =
+    `<option value="">${t("common.pickTrial")}</option>` +
+    list.trials.map((trial) => option(trial, false)).join("") +
+    (list.open ? `<optgroup label="${escapeAttr(group)}">${option(list.open, otherRoute)}</optgroup>` : "");
+  const listed = listedTrials(list);
+  if (html !== trialsHtml) {
+    const selected = select.value;
+    select.innerHTML = trialsHtml = html;
+    select.value = listed.some((trial) => String(trial.id) === selected) ? selected : "";
+  }
+  $("review-trial-field").hidden = !listed.length;
+  // No trial on the route, even with another route's trial open.
+  $("review-empty").hidden = list.trials.length > 0;
+}
 
 /**
  * Lists the trials to review: the header's route's, plus `open` (the trial
@@ -319,19 +351,12 @@ async function loadTrials(open = view?.trial_id): Promise<Set<number> | null> {
   const asked = ++trialsAsked;
   try {
     const list = await invoke<ReviewTrials>("review_trials", { open: open ?? null });
+    const ids = new Set(listedTrials(list).map((trial) => trial.id));
     // A later call (a route switch while another loads) writes the list.
-    if (asked !== trialsAsked) return new Set([...list.trials, ...(list.open ? [list.open] : [])].map((trial) => trial.id));
-    const select = $<HTMLSelectElement>("review-trial");
-    const selected = select.value;
-    const listed = [...list.trials, ...(list.open ? [list.open] : [])];
-    select.innerHTML =
-      `<option value="">${t("common.pickTrial")}</option>` +
-      list.trials.map(option).join("") +
-      (list.open ? `<optgroup label="${escapeAttr(t("review.outside"))}">${option(list.open)}</optgroup>` : "");
-    select.value = listed.some((trial) => String(trial.id) === selected) ? selected : "";
-    select.hidden = !listed.length;
-    $("review-empty").hidden = listed.length > 0;
-    return new Set(listed.map((trial) => trial.id));
+    if (asked !== trialsAsked) return ids;
+    trials = list;
+    renderTrials();
+    return ids;
   } catch (err) {
     showError(err);
     return null;
@@ -427,6 +452,8 @@ window.addEventListener("DOMContentLoaded", () => {
   void loadTrials();
   window.addEventListener("review-trial", (e) => void openFromHistory((e as CustomEvent<ReviewRequest>).detail));
   void listen<SnapshotPart>("snapshot", (e) => onSnapshot(e.payload));
+  // Which trials have a recording was read again (src/ownvideo.ts): "録画なし" follows.
+  window.addEventListener("recorded-trials", renderTrials);
   // A trial was deleted or moved from the trial history (src/trialedit.ts),
   // or a route was deleted with its trials (src/routeedit.ts: no `trialId`).
   window.addEventListener("trials-changed", async (e) => {
