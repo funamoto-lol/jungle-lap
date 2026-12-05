@@ -291,6 +291,9 @@ function showAt(seconds: number) {
 async function open(trialId: number, rescan = false, toStart = false) {
   try {
     render(await invoke<ReviewView>("review_open", { trialId, rescan }));
+    // The trial added outside the route's list goes once another is open.
+    const extra = $("review-trial").querySelector("optgroup option");
+    if (extra && extra.getAttribute("value") !== String(trialId)) void loadTrials();
     showNote(null);
     if (toStart && view?.recording && view.span) showAt(view.span.seek);
     showError(null);
@@ -299,17 +302,36 @@ async function open(trialId: number, rescan = false, toStart = false) {
   }
 }
 
-/** Lists the trials to review. Returns their ids, or null when they could not be read. */
-async function loadTrials(): Promise<Set<number> | null> {
+// The header's route's trials, as the trial history narrows them, and the open
+// trial when they leave it out. Mirrors `ReviewTrials` in src-tauri/src/review.rs.
+type ReviewTrials = { trials: TrialSummary[]; open: TrialSummary | null };
+
+let trialsAsked = 0;
+
+const option = (trial: TrialSummary) => `<option value="${trial.id}">${escapeHtml(trialSummaryLabel(trial))}</option>`;
+
+/**
+ * Lists the trials to review: the header's route's, plus `open` (the trial
+ * shown, by default) when it is on another route or older than the list.
+ * Returns the ids listed, or null when they could not be read.
+ */
+async function loadTrials(open = view?.trial_id): Promise<Set<number> | null> {
+  const asked = ++trialsAsked;
   try {
-    const trials = await invoke<TrialSummary[]>("review_trials");
+    const list = await invoke<ReviewTrials>("review_trials", { open: open ?? null });
+    // A later call (a route switch while another loads) writes the list.
+    if (asked !== trialsAsked) return new Set([...list.trials, ...(list.open ? [list.open] : [])].map((trial) => trial.id));
     const select = $<HTMLSelectElement>("review-trial");
     const selected = select.value;
+    const listed = [...list.trials, ...(list.open ? [list.open] : [])];
     select.innerHTML =
       `<option value="">${t("common.pickTrial")}</option>` +
-      trials.map((trial) => `<option value="${trial.id}">${escapeHtml(trialSummaryLabel(trial))}</option>`).join("");
-    select.value = trials.some((trial) => String(trial.id) === selected) ? selected : "";
-    return new Set(trials.map((trial) => trial.id));
+      list.trials.map(option).join("") +
+      (list.open ? `<optgroup label="${escapeAttr(t("review.outside"))}">${option(list.open)}</optgroup>` : "");
+    select.value = listed.some((trial) => String(trial.id) === selected) ? selected : "";
+    select.hidden = !listed.length;
+    $("review-empty").hidden = listed.length > 0;
+    return new Set(listed.map((trial) => trial.id));
   } catch (err) {
     showError(err);
     return null;
@@ -369,7 +391,7 @@ function seek(seconds: number) {
  */
 async function openFromHistory({ trialId, at }: ReviewRequest) {
   const select = $<HTMLSelectElement>("review-trial");
-  if (![...select.options].some((o) => o.value === String(trialId))) await loadTrials();
+  if (![...select.options].some((o) => o.value === String(trialId))) await loadTrials(trialId);
   select.value = String(trialId);
   $("review").scrollIntoView({ behavior: "smooth", block: "start" });
   await open(trialId, false, at === undefined);
@@ -378,18 +400,33 @@ async function openFromHistory({ trialId, at }: ReviewRequest) {
   if (seconds !== null) seek(seconds);
 }
 
+// What `onSnapshot` reads of the snapshot (src/main.ts has all of it).
+type SnapshotPart = {
+  references: unknown;
+  reference_id: string | null;
+  route: { id: string };
+  current: { id: number; status: string } | null;
+  history: { id: number }[];
+};
+
 // The split columns compare against the selected reference, so follow its changes.
 let referencesKey: string | null = null;
-function onSnapshot(s: { references: unknown; reference_id: string | null }) {
+// The list follows the header's route, and takes a trial as soon as it ends,
+// to review it right after the run.
+let trialsKey: string | null = null;
+function onSnapshot(s: SnapshotPart) {
   const key = JSON.stringify([s.references, s.reference_id]);
   if (referencesKey !== null && key !== referencesKey && view) void open(view.trial_id);
   referencesKey = key;
+  const trials = JSON.stringify([s.route.id, s.current?.id, s.current?.status, s.history.map((h) => h.id)]);
+  if (trialsKey !== null && trials !== trialsKey) void loadTrials();
+  trialsKey = trials;
 }
 
 window.addEventListener("DOMContentLoaded", () => {
   void loadTrials();
   window.addEventListener("review-trial", (e) => void openFromHistory((e as CustomEvent<ReviewRequest>).detail));
-  void listen<{ references: unknown; reference_id: string | null }>("snapshot", (e) => onSnapshot(e.payload));
+  void listen<SnapshotPart>("snapshot", (e) => onSnapshot(e.payload));
   // A trial was deleted or moved from the trial history (src/trialedit.ts),
   // or a route was deleted with its trials (src/routeedit.ts: no `trialId`).
   window.addEventListener("trials-changed", async (e) => {

@@ -134,33 +134,12 @@
         <div id="history"></div>
       </section>
 
-      <section id="stats">
-        <h3 data-i18n="stats.title"></h3>
-        <div class="actions">
-          <label><span data-i18n="filter.champion"></span> <select id="stats-champion"></select></label>
-          <label><span data-i18n="filter.period"></span> <select id="stats-period"></select></label>
-          <label data-i18n-title="stats.aborted.title"
-            ><input id="stats-aborted" type="checkbox" /> <span data-i18n="stats.aborted"></span></label
-          >
-        </div>
-        <div id="stats-body"></div>
-      </section>
-
-      <section id="trend">
-        <h3 data-i18n="trend.title"></h3>
-        <div class="actions">
-          <label data-i18n-title="trend.route.title"><span data-i18n="trend.route"></span> <select id="trend-route"></select></label>
-          <label><span data-i18n="filter.champion"></span> <select id="trend-champion"></select></label>
-          <label data-i18n-title="trend.n.title"><span data-i18n="trend.n"></span> <select id="trend-n"></select></label>
-          <label id="trend-reference-field" data-i18n-title="trend.reference.title"
-            ><span data-i18n="trend.reference"></span> <select id="trend-reference"></select
-          ></label>
-        </div>
-        <div id="trend-body"></div>
-      </section>
-
+      <!-- Right after the trial history: a run lands there, and its "録画で見る"
+           opens it here (DESIGN.md「節の並び」). The picker lists the header's
+           route's trials, as the history does. -->
       <section id="review">
         <h3 data-i18n="review.title"></h3>
+        <p id="review-empty" class="hint" data-i18n="review.empty" hidden></p>
         <div class="actions">
           <select id="review-trial"></select>
           <button id="review-refresh" type="button" data-i18n-title="review.refresh.title" data-i18n="review.refresh"></button>
@@ -204,6 +183,31 @@
         <p id="review-keys" class="keys" hidden></p>
         <p id="review-note" class="hint" hidden></p>
         <div id="review-rows"></div>
+      </section>
+
+      <section id="stats">
+        <h3 data-i18n="stats.title"></h3>
+        <div class="actions">
+          <label><span data-i18n="filter.champion"></span> <select id="stats-champion"></select></label>
+          <label><span data-i18n="filter.period"></span> <select id="stats-period"></select></label>
+          <label data-i18n-title="stats.aborted.title"
+            ><input id="stats-aborted" type="checkbox" /> <span data-i18n="stats.aborted"></span></label
+          >
+        </div>
+        <div id="stats-body"></div>
+      </section>
+
+      <section id="trend">
+        <h3 data-i18n="trend.title"></h3>
+        <div class="actions">
+          <label data-i18n-title="trend.route.title"><span data-i18n="trend.route"></span> <select id="trend-route"></select></label>
+          <label><span data-i18n="filter.champion"></span> <select id="trend-champion"></select></label>
+          <label data-i18n-title="trend.n.title"><span data-i18n="trend.n"></span> <select id="trend-n"></select></label>
+          <label id="trend-reference-field" data-i18n-title="trend.reference.title"
+            ><span data-i18n="trend.reference"></span> <select id="trend-reference"></select
+          ></label>
+        </div>
+        <div id="trend-body"></div>
       </section>
 
       <div id="group-prep" class="page-group">

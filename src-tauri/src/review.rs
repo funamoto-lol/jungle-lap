@@ -14,6 +14,7 @@ use crate::migrate;
 use crate::model::{Camp, MarkKind, Reference, Route, Trial, TrialStatus};
 use crate::msg::Msg;
 use crate::recording::{self, Recording};
+use crate::store::Store;
 
 /// Seconds of video before a kill that a row click seeks to.
 pub const LEAD_BEFORE_KILL: f64 = 5.0;
@@ -384,19 +385,41 @@ pub struct ReviewView {
 type Apps<'a> = State<'a, Mutex<crate::App>>;
 type Reviewing<'a> = State<'a, Mutex<ReviewState>>;
 
-/// Finished trials of every route, newest first.
+/// The review picker's trials.
+#[derive(Serialize)]
+pub struct ReviewTrials {
+    /// Finished trials of the selected route, newest first, as the trial
+    /// history narrows them.
+    trials: Vec<TrialSummary>,
+    /// The open trial when the list leaves it out (opened from the trend on
+    /// another route or older than the list), so the picker still names it.
+    open: Option<TrialSummary>,
+}
+
 #[tauri::command]
-pub fn review_trials(app: Apps) -> Result<Vec<TrialSummary>, Msg> {
+pub fn review_trials(app: Apps, open: Option<u64>) -> Result<ReviewTrials, Msg> {
     let app = app.lock().map_err(Msg::internal)?;
-    let store = &app.store;
-    Ok(store
+    Ok(review_list(&app.store, open))
+}
+
+fn review_list(store: &Store, open: Option<u64>) -> ReviewTrials {
+    let route = store.active_route();
+    let finished = |t: &&Trial| !t.kills.is_empty() && t.status != TrialStatus::InProgress;
+    let trials: Vec<TrialSummary> = store
         .trials
         .iter()
         .rev()
-        .filter(|t| !t.kills.is_empty() && t.status != TrialStatus::InProgress)
+        .filter(finished)
+        .filter(|t| t.route_id == route.id)
         .take(LIST_LEN)
-        .map(|t| trial_summary(t, store.route(&t.route_id)))
-        .collect())
+        .map(|t| trial_summary(t, Some(route.clone())))
+        .collect();
+    let open = open
+        .filter(|id| !trials.iter().any(|s| s.id == *id))
+        .and_then(|id| store.trials.iter().find(|t| t.id == id))
+        .filter(finished)
+        .map(|t| trial_summary(t, store.route(&t.route_id)));
+    ReviewTrials { trials, open }
 }
 
 /// One line of the review picker. As in the trial history, a kill before its
@@ -635,6 +658,44 @@ mod tests {
         };
         let s = trial_summary(&fine, red);
         assert_eq!((s.kills, s.last_kill), (2, Some(85.0)));
+    }
+
+    #[test]
+    fn picker_lists_the_selected_routes_trials_and_the_open_one() {
+        let on = |id: u64, route: &str, status: TrialStatus| Trial {
+            id,
+            route_id: route.into(),
+            status,
+            ..trial(Vec::new())
+        };
+        let store = Store {
+            trials: vec![
+                on(1, "blue-6", TrialStatus::Completed),
+                on(2, "red-6", TrialStatus::Completed),
+                on(3, "blue-6", TrialStatus::Aborted),
+                on(4, "red-6", TrialStatus::InProgress),
+            ],
+            selected_route: Some("red-6".into()),
+            ..Store::default()
+        };
+        let ids = |l: &ReviewTrials| l.trials.iter().map(|s| s.id).collect::<Vec<_>>();
+        let list = review_list(&store, None);
+        // Only red's finished trials, as the trial history narrows them.
+        assert_eq!(ids(&list), vec![2]);
+        assert!(list.open.is_none());
+        // A blue trial opened from the trend stays named in the picker.
+        let list = review_list(&store, Some(3));
+        assert_eq!(ids(&list), vec![2]);
+        assert_eq!(list.open.as_ref().map(|s| s.id), Some(3));
+        // One already in the list, or still running, is not added.
+        assert!(review_list(&store, Some(2)).open.is_none());
+        assert!(review_list(&store, Some(4)).open.is_none());
+        // Switching the header's route switches the list.
+        let blue = Store {
+            selected_route: Some("blue-6".into()),
+            ..store
+        };
+        assert_eq!(ids(&review_list(&blue, None)), vec![3, 1]);
     }
 
     fn trial(marks: Vec<Mark>) -> Trial {

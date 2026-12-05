@@ -81,7 +81,7 @@ const messages: Record<Key, Message> = {
   "nav.now": "Now",
   "nav.now.title": "Current run",
   "nav.review": "Review",
-  "nav.review.title": "Past runs, stats, trend, and the recording",
+  "nav.review.title": "Past runs, the recording, stats, and trend",
   "nav.prep": "Prepare",
   "nav.prep.title": "References and routes",
   "nav.toNow": "↑ Now",
@@ -335,8 +335,10 @@ const messages: Record<Key, Message> = {
   "review.title": "Review recording",
   "review.refresh": "Reload",
   "review.refresh.title": "Reload runs and recordings",
+  "review.empty": "No runs on this route yet. Full clear in Practice Tool, then review it here.",
+  "review.outside": "Not on this route or older",
   "review.help.1":
-    "Opens the recording a run started in, from this app's recordings (Jungle Lap in your Videos folder). Pick a run (or use <b>Watch recording</b> in <b>Past runs</b>): the video stops just before the run starts, and the same table as <b>Past runs</b> (delta to the reference and more) shows with your marks. Click a row to play from just before that camp's fight.",
+    "Opens the recording a run started in, from this app's recordings (Jungle Lap in your Videos folder). Pick a run of the route at the top (or use <b>Watch recording</b> in <b>Past runs</b>): the video stops just before the run starts, and the same table as <b>Past runs</b> (delta to the reference and more) shows with your marks. Click a row to play from just before that camp's fight.",
   "review.help.2":
     "Marks go to the camp of the split being played (the row with a bar on the left). If you engaged the next camp before the last one died, press <kbd>Shift</kbd>+<kbd>A</kbd> to mark the next camp's engage. If the camp of the split already has an engage, <kbd>A</kbd> alone goes to the next camp (dotted row). Where a mark goes shows in the key line under the video.",
   "review.help.3": "The engage mark replaces the damage-taken time in travel and fight. Set the leave mark before the kill (your last attack on that camp); it is used for overlap and real travel.",
@@ -621,7 +623,7 @@ const messages: Record<Key, Message> = {
   "guide.toc.about": "About this app",
   "guide.prep": `<h3>1. Prepare</h3>
         <p>
-          From the top, the page has <b>Now</b> (the current run), <b>Review</b> (past runs, stats, trend, review recording) and <b>Prepare</b> (references, routes). The three links at the top jump to each. <b>Review</b> and <b>Prepare</b> also start with links to the other sections. Until you have a run or a reference, <b>Getting started</b> and what to do next show where the current run would be.
+          From the top, the page has <b>Now</b> (the current run), <b>Review</b> (past runs, review recording, stats, trend) and <b>Prepare</b> (references, routes). The three links at the top jump to each. <b>Review</b> and <b>Prepare</b> also start with links to the other sections. Until you have a run or a reference, <b>Getting started</b> and what to do next show where the current run would be.
         </p>
         <h4>Start the game in Practice Tool</h4>
         <p>
@@ -696,7 +698,7 @@ const messages: Record<Key, Message> = {
           On Windows, the app records the game screen itself and shows the video of a run. With <b>Track</b> and <b>Record</b> checked, recording starts once it is connected to a Practice Tool game and finds the LoL window (no other mode is recorded), and stops when the game disconnects or the app closes. While recording, <b>Recording</b> shows at the top and Windows draws a yellow border around the LoL window (it isn't in the video). No sound is recorded.
         </p>
         <p>
-          Recordings are saved in Jungle Lap in your Videos folder, one per game (1080p, 30fps, 8 Mbps, about 1.8 GB for 30 minutes). Once this app's recordings pass 20 GB, the oldest are deleted. A run is linked to the recording it started in, so a run without one shows <b>No recording</b> (LoL Guide recordings are not read). Pick a run in <b>Review recording</b>, or press <b>Watch recording</b> in <b>Past runs</b>.
+          Recordings are saved in Jungle Lap in your Videos folder, one per game (1080p, 30fps, 8 Mbps, about 1.8 GB for 30 minutes). Once this app's recordings pass 20 GB, the oldest are deleted. A run is linked to the recording it started in, so a run without one shows <b>No recording</b> (LoL Guide recordings are not read). Pick a run in <b>Review recording</b> (like <b>Past runs</b>, it lists the runs of the route at the top), or press <b>Watch recording</b> in <b>Past runs</b>.
         </p>
         <h4>Keys for marks</h4>
         <table class="guide-keys">
