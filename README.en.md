@@ -27,13 +27,13 @@ This README covers what players need. The developer notes (how detection works, 
 For a bug such as a run that started at the wrong time, a missed kill, or a run that should have been saved but wasn't:
 
 1. Click **Export diagnostics** at the very bottom of the page. It lists what goes into the zip and what doesn't; check it, click **Choose where to save**, and pick a place.
-2. [Open an issue](https://github.com/kumewata/jungle-lap/issues/new?template=bug_report.md). Say roughly when it happened, what you did (a reset, choosing a route again, turning tracking off and on, ...), what you expected and what happened.
+2. [Open an issue](https://github.com/funamoto-lol/jungle-lap/issues/new?template=bug_report.md). Say roughly when it happened, what you did (a reset, choosing a route again, turning tracking off and on, ...), what you expected and what happened.
 3. Attach the saved zip to the issue (drag it into the issue's text box).
 
 The zip holds:
 
 - `diagnostics/<date>.jsonl`: the log of the last 7 days, one file per UTC date.
-- `about.json`: versions of the app, the OS and WebView, your settings, how many runs, routes and references are saved, and the times of the latest 20 runs.
+- `about.json`: versions of the app, the OS and WebView, your time zone offset from UTC, your settings, how many runs, routes and references are saved, and the times of the latest 20 runs.
 
 It holds no summoner name or Riot ID, no champions, no names of routes or references, and no recordings.
 The zip leaves your PC only when you attach it to an issue yourself.

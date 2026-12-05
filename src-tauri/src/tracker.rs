@@ -141,13 +141,15 @@ pub enum Event {
         game_time: f64,
         cause: StartCause,
     },
-    /// `kept` is false for a trial with no kill, which is dropped.
+    /// `has_kills` false: the trial had no kill and is dropped here. True
+    /// says only that the tracker hands it on; whether it is saved is the
+    /// app's (a `trial_discarded` line follows when it is not).
     TrialEnd {
         trial: u64,
         cause: EndCause,
         status: TrialStatus,
         kills: usize,
-        kept: bool,
+        has_kills: bool,
     },
     /// The trial moved to the new route and kept its start.
     TrialRerouted { trial: u64 },
@@ -504,8 +506,8 @@ impl Tracker {
             self.push_kill(c.last, KillBy::Close);
         }
         let mut trial = self.current.take()?;
-        let kept = !trial.kills.is_empty();
-        if kept && trial.status == TrialStatus::InProgress {
+        let has_kills = !trial.kills.is_empty();
+        if has_kills && trial.status == TrialStatus::InProgress {
             trial.status = TrialStatus::Aborted;
         }
         self.events.push(Event::TrialEnd {
@@ -513,9 +515,9 @@ impl Tracker {
             cause,
             status: trial.status,
             kills: trial.kills.len(),
-            kept,
+            has_kills,
         });
-        kept.then_some(trial)
+        has_kills.then_some(trial)
     }
 }
 
@@ -930,7 +932,7 @@ mod tests {
                     cause: EndCause::Reset,
                     status: TrialStatus::Aborted,
                     kills: 1,
-                    kept: true
+                    has_kills: true
                 },
                 Event::TrialStart {
                     trial: second,
@@ -954,7 +956,7 @@ mod tests {
                     cause: EndCause::OtherMode,
                     status: TrialStatus::InProgress,
                     kills: 0,
-                    kept: false
+                    has_kills: false
                 },
             ]
         );

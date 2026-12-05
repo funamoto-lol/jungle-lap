@@ -29,7 +29,7 @@ use model::{
     parse_reference_times, parse_reference_video, youtube_url_at, youtube_video_id,
 };
 use msg::Msg;
-use stats::{Stats, StatsFilter, local_day_start, route_stats};
+use stats::{ChampionFilter, Stats, StatsFilter, local_day_start, route_stats};
 use store::{RouteUse, Store};
 use tracker::{EndCause, Tracker};
 use trend::{Trend, TrendFilter, route_trend};
@@ -76,6 +76,12 @@ struct App {
     /// The kind of the latest failed poll in the current run of failures.
     last_failure: Option<live::Failure>,
     log: diag::Log,
+    /// Which practice polls the log takes (`diag::PollFilter`).
+    polls: diag::PollFilter,
+    /// The diagnostics zip written last, for showing it in its folder.
+    last_export: Option<PathBuf>,
+    /// The UTC offset the log was last told (`Entry::Clock`).
+    clock_noted: Option<i32>,
     /// How many trials the history shows, asked by the window
     /// (`set_history_len`). Not saved: every run starts at `HISTORY_PAGE`.
     history_len: HistoryLen,
@@ -217,6 +223,9 @@ impl App {
             last_game_time: None,
             last_failure: None,
             log,
+            polls: diag::PollFilter::new(),
+            last_export: None,
+            clock_noted: None,
             history_len: HistoryLen::default(),
         }
     }
@@ -259,18 +268,15 @@ impl App {
     fn observe(&mut self, result: Result<live::Reading, live::Failure>, now_ms: u64, read_at: i64) {
         match result {
             Ok(live::Reading::Practice { sample, champion }) => {
-                self.note(
-                    now_ms,
-                    Entry::Poll {
-                        tick: read_at,
-                        game_time: sample.game_time,
-                        gold: sample.gold,
-                        level: sample.level,
-                        cs: sample.creep_score,
-                        hp: sample.health.map(|h| h.current),
-                        hp_max: sample.health.map(|h| h.max),
-                    },
-                );
+                let poll = Entry::Poll {
+                    tick: read_at,
+                    game_time: sample.game_time,
+                    gold: sample.gold,
+                    level: sample.level,
+                    cs: sample.creep_score,
+                    hp: sample.health.map(|h| h.current),
+                    hp_max: sample.health.map(|h| h.max),
+                };
                 self.failures = 0;
                 self.last_failure = None;
                 self.connected = true;
@@ -286,13 +292,27 @@ impl App {
                 let new_game = self
                     .last_game_time
                     .is_some_and(|t| sample.game_time < t - tolerance);
-                if self.last_game_time.is_none() && sample.game_time > GAME_START_WITHIN {
-                    self.set_skip(true, SkipCause::LaunchMidGame, now_ms);
-                }
+                let launched_mid_game =
+                    self.last_game_time.is_none() && sample.game_time > GAME_START_WITHIN;
                 self.last_game_time = Some(sample.game_time);
                 let before = self.tracker.current().map(|t| t.id);
                 let mut closed = self.tracker.feed(sample);
-                self.note_tracker(now_ms);
+                // The poll goes to the log before what was decided on it.
+                let events = self.tracker.take_events();
+                let detect = self.store.settings.detect;
+                for (ms, line) in self
+                    .polls
+                    .pass(now_ms, poll, sample, !events.is_empty(), &detect)
+                {
+                    self.note(ms, line);
+                }
+                for event in events {
+                    self.note(now_ms, Entry::Tracker(event));
+                }
+                // `feed` does not read `skip`, so setting it after is the same.
+                if launched_mid_game {
+                    self.set_skip(true, SkipCause::LaunchMidGame, now_ms);
+                }
                 if self.skip {
                     // Whatever closes now began before trials were on.
                     if let Some(trial) = closed.take() {
@@ -329,6 +349,7 @@ impl App {
                 }
                 self.failures = 0;
                 self.last_failure = None;
+                self.polls.forget();
                 self.connected = true;
                 self.other_mode = Some(mode);
                 self.game_time = None;
@@ -342,6 +363,7 @@ impl App {
             }
             Err(failure) => {
                 self.failures += 1;
+                self.polls.forget();
                 if self.failures == 1
                     || self.failures == DISCONNECT_AFTER
                     || self.last_failure != Some(failure)
@@ -661,6 +683,18 @@ impl App {
 struct WindowInfo {
     user_agent: String,
     platform_version: Option<String>,
+    /// How far the window's clock is ahead of UTC: the log is in UTC, a bug
+    /// report in local time.
+    utc_offset_minutes: i32,
+}
+
+/// What a filter by champion keeps, without the champion's name.
+fn champion_kind(filter: &ChampionFilter) -> &'static str {
+    match filter {
+        ChampionFilter::All => "all",
+        ChampionFilter::Unknown => "unknown",
+        ChampionFilter::Is(_) => "one",
+    }
 }
 
 /// How many days and bytes of the log an export takes now.
@@ -703,15 +737,38 @@ impl App {
                 })
             })
             .collect();
+        // Field by field, not the whole `Settings`: a filter may hold a
+        // champion's name, and a string added later must not slip in.
+        let settings = &self.store.settings;
         serde_json::json!({
             "format": 1,
             "exported_at": capture::format_utc_ms(now),
+            "utc_offset_minutes": window.utc_offset_minutes,
             "app_version": env!("CARGO_PKG_VERSION"),
             "os": std::env::consts::OS,
             "arch": std::env::consts::ARCH,
             "webview": tauri::webview_version().ok(),
-            "window": window,
-            "settings": self.store.settings,
+            "window": {
+                "user_agent": window.user_agent,
+                "platform_version": window.platform_version,
+            },
+            "settings": {
+                "detect": settings.detect,
+                "record_trials": settings.record_trials,
+                "recording": settings.recording,
+                "language": settings.language,
+                "stats": {
+                    "champion": champion_kind(&settings.stats.champion),
+                    "period": settings.stats.period,
+                    "include_aborted": settings.stats.include_aborted,
+                },
+                "trend": {
+                    "route": settings.trend.route,
+                    "champion": champion_kind(&settings.trend.champion),
+                    "n": settings.trend.n,
+                    "reference": settings.trend.reference,
+                },
+            },
             "state": {
                 "connected": self.connected,
                 "other_mode": self.other_mode,
@@ -746,8 +803,9 @@ fn diagnostics_summary(app: Shared) -> Result<DiagnosticsSummary, Msg> {
 }
 
 /// Asks where to save, then writes the diagnostics zip there
-/// (`diag::export`). Returns the path written, or `None` when the user
-/// cancelled. Nothing is sent anywhere.
+/// (`diag::export`). Returns the file's name (not the folder, which holds
+/// the Windows user name and ends up in screenshots), or `None` when the
+/// user cancelled. Nothing is sent anywhere.
 #[tauri::command]
 async fn export_diagnostics(handle: AppHandle, window: WindowInfo) -> Result<Option<String>, Msg> {
     use tauri_plugin_dialog::DialogExt;
@@ -773,12 +831,33 @@ async fn export_diagnostics(handle: AppHandle, window: WindowInfo) -> Result<Opt
         return Ok(None);
     };
     let out = picked.into_path().map_err(Msg::internal)?;
-    let shown = out.display().to_string();
-    tauri::async_runtime::spawn_blocking(move || diag::export(&about, &files, &out))
+    let name = out
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let written = out.clone();
+    tauri::async_runtime::spawn_blocking(move || diag::export(about, &files, &written))
         .await
         .map_err(Msg::internal)?
         .map_err(|e| Msg::new("error.exportDiagnostics").with("detail", e.to_string()))?;
-    Ok(Some(shown))
+    let state = handle.state::<Mutex<App>>();
+    state.lock().map_err(Msg::internal)?.last_export = Some(out);
+    Ok(Some(name))
+}
+
+/// Shows the zip written last in the file manager, selected.
+#[tauri::command]
+fn reveal_diagnostics(handle: AppHandle, app: Shared) -> Result<(), Msg> {
+    let path = app
+        .lock()
+        .map_err(Msg::internal)?
+        .last_export
+        .clone()
+        .ok_or_else(|| Msg::new("error.revealDiagnostics").with("detail", "no zip written yet"))?;
+    handle
+        .opener()
+        .reveal_item_in_dir(path)
+        .map_err(|e| Msg::new("error.revealDiagnostics").with("detail", e.to_string()))
 }
 
 type Shared<'a> = State<'a, Mutex<App>>;
@@ -804,6 +883,13 @@ fn get_snapshot(app: Shared, utc_offset_minutes: Option<i32>) -> Result<Snapshot
     with_app(&app, |a| {
         if let Some(offset) = utc_offset_minutes {
             a.utc_offset_min = offset;
+            if a.clock_noted != Some(offset) {
+                a.clock_noted = Some(offset);
+                let clock = Entry::Clock {
+                    utc_offset_minutes: offset,
+                };
+                a.note(now_ms(), clock);
+            }
         }
         Ok::<_, Msg>(())
     })
@@ -1206,6 +1292,7 @@ pub fn run() {
             undo_split,
             diagnostics_summary,
             export_diagnostics,
+            reveal_diagnostics,
             review::review_trials,
             review::review_open,
             review::review_recorded,
@@ -1463,18 +1550,63 @@ mod tests {
         for name in ["Talon", "Kumewata"] {
             assert!(!text.contains(name), "{name} in {text}");
         }
-        let about = app
-            .about(
-                &WindowInfo {
-                    user_agent: "UA".into(),
-                    platform_version: None,
-                },
-                1,
-            )
-            .to_string();
+        // The stats and the trend filtered by a champion (PR #20 review H1).
+        app.store.settings.stats.champion = ChampionFilter::Is("Talon".into());
+        app.store.settings.trend.champion = ChampionFilter::Is("Talon".into());
+        let about = app.about(
+            &WindowInfo {
+                user_agent: "UA".into(),
+                platform_version: None,
+                utc_offset_minutes: 540,
+            },
+            1,
+        );
+        assert_eq!(about["settings"]["stats"]["champion"], "one");
+        assert_eq!(about["utc_offset_minutes"], 540);
+        let about = about.to_string();
         for name in ["Talon", "Kumewata"] {
             assert!(!about.contains(name), "{name} in {about}");
         }
+    }
+
+    /// How much the log takes for real play: the probe run with health
+    /// (two full clears and a reset, about 10 minutes of the practice tool
+    /// at 250 ms a poll), fed as the poll loop would.
+    #[test]
+    fn the_log_of_a_real_run_keeps_a_fraction_of_the_polls() {
+        let mut app = app("log-volume");
+        let fixture = include_str!("../fixtures/probe-run-hp1.csv");
+        let mut polls = 0;
+        for (i, line) in fixture.lines().enumerate() {
+            let ms = 1_000_000 + i as u64 * 250;
+            if line == "-" {
+                app.observe(Err(live::Failure::Connect), ms, 0);
+                continue;
+            }
+            let f: Vec<f64> = line.split(',').map(|v| v.parse().unwrap()).collect();
+            let sample = Sample {
+                game_time: f[0],
+                gold: f[1],
+                level: f[2] as u32,
+                creep_score: f[3] as u32,
+                health: (f.len() == 6).then(|| tracker::Health {
+                    current: f[4],
+                    max: f[5],
+                }),
+            };
+            polls += 1;
+            app.observe(practice(sample), ms, 0);
+        }
+        let lines = log_lines(&app);
+        let written = lines.iter().filter(|l| l["kind"] == "poll").count();
+        let bytes: usize = lines.iter().map(|l| l.to_string().len() + 1).sum();
+        let hours = polls as f64 * 0.25 / 3600.0;
+        println!(
+            "polls {polls}, written {written} ({:.0}%), {bytes} bytes, {:.0} KB/hour",
+            100.0 * written as f64 / polls as f64,
+            bytes as f64 / hours / 1000.0
+        );
+        assert!(written * 2 < polls, "{written} of {polls}");
     }
 
     /// Hours without a game must not fill the log: a run of failures is

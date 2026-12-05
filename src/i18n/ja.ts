@@ -81,13 +81,18 @@ const messages = {
   "diagnostics.what": { other: "直近 7 日の計測の記録（{count} 日分、{size} MB）と次の情報を 1 つの zip にまとめ、選んだ場所に保存します。" },
   "diagnostics.empty": "計測の記録はまだありません。次の情報だけを zip にまとめ、選んだ場所に保存します。",
   "diagnostics.includes": "入るもの",
-  "diagnostics.include.log": "計測の記録（ポーリングごとのゲーム内時刻、所持金、レベル、CS、体力と、試行の始まりと終わりとその理由、撃破、ルートの選択などの操作）",
-  "diagnostics.include.app": "アプリ、OS、WebView の版と、設定（言語、記録、録画、検出の値）",
+  "diagnostics.include.log": "計測の記録（値が動いたときのゲーム内時刻、所持金、レベル、CS、体力と、試行の始まりと終わりとその理由、撃破、ルートの選択などの操作）",
+  "diagnostics.include.app": "アプリ、OS、WebView の版、時差と、設定（言語、記録、録画、検出の値）",
   "diagnostics.include.store": "保存した試行、ルート、お手本の件数と、直近 20 件の試行の時刻",
-  "diagnostics.excludes": "入らないもの: サモナー名と Riot ID、チャンピオン名、ルートとお手本の名前、録画",
-  "diagnostics.note": "どこにも送信しません。保存した zip を GitHub の Issue に添えてください。",
+  "diagnostics.excludes": "入らないもの",
+  "diagnostics.exclude.names": "サモナー名と Riot ID",
+  "diagnostics.exclude.champions": "チャンピオン名",
+  "diagnostics.exclude.routes": "ルートとお手本の名前",
+  "diagnostics.exclude.recordings": "録画",
+  "diagnostics.note": "どこにも送信しません。",
   "diagnostics.save": "保存先を選んで書き出す",
-  "diagnostics.saved": "{path} に書き出しました。",
+  "diagnostics.saved": "{name} に書き出しました。",
+  "diagnostics.reveal": "フォルダを開く",
 
   // ── ページ内の移動 ──
   "nav.label": "ページ内の移動",
@@ -566,6 +571,7 @@ const messages = {
   "action.set_recording": "録画を切り替えられませんでした",
   "action.set_language": "言語を切り替えられませんでした",
   "action.export_diagnostics": "診断情報を書き出せませんでした",
+  "action.reveal_diagnostics": "フォルダを開けませんでした",
   "action.unknown": "操作できませんでした",
   "error.band": "{action}。{reason}",
   "error.band.retry": "{action}。もう一度試してください。",
@@ -610,6 +616,7 @@ const messages = {
   "error.videoAnchorMissing": "最初のキャンプを殴り始めた場面が動画の何秒かを入れてください",
   "error.openBrowser": "ブラウザで開けませんでした: {detail}",
   "error.exportDiagnostics": "選んだ場所に書き込めませんでした（{detail}）。別の場所を選んでください。",
+  "error.revealDiagnostics": "zip を保存したフォルダをエクスプローラーで開いてください（{detail}）。",
   "error.recordNoVideoFolder": "ビデオフォルダが分からないので録画できません",
   "error.recordFolder": "{path} を作れません: {detail}",
   "error.recordLowSpace": "空き容量が 1GB 未満なので録画しません",
@@ -822,8 +829,8 @@ const messages = {
         </ul>
         <h4>不具合を報告する</h4>
         <p>
-          アプリは、ゲームから読んだ数値と、試行をいつ、なぜ始めて終えたかを、この PC のデータフォルダの diagnostics に記録している（直近の分を合計 20 MB まで）。
-          試行の始まりがずれた、撃破を取りこぼしたなどの不具合は、ページの一番下の「診断情報を書き出す」で zip を保存し、GitHub の kumewata/jungle-lap の Issue に添えて、起きた日時とやったことを書く。
+          アプリは、ゲームから読んだ数値と、試行をいつ、なぜ始めて終えたかを、この PC のデータフォルダの diagnostics に記録している（合計 20 MB まで。あふれたら今日の分を残して古い日から消す）。
+          試行の始まりがずれた、撃破を取りこぼしたなどの不具合は、ページの一番下の「診断情報を書き出す」で zip を保存し、GitHub の funamoto-lol/jungle-lap の Issue に添えて、起きた日時とやったことを書く。
           zip にはサモナー名や Riot ID、ルートとお手本の名前、録画は入らない。外へ送るのは、自分で Issue に添えたときだけである。
         </p>`,
 } satisfies Record<string, Message>;

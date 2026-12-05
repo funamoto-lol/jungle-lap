@@ -6,10 +6,10 @@ labels: bug
 
 <!--
 アプリのページの一番下の「診断情報を書き出す」で zip を保存し、この欄にドラッグして添えてください。
-zip にはサモナー名、Riot ID、ルートとお手本の名前、録画は入りません。
+zip にはサモナー名、Riot ID、チャンピオン名、ルートとお手本の名前、録画は入りません。
 
 Save a zip with "Export diagnostics" at the very bottom of the app's page and drag it into this box.
-The zip holds no summoner name, Riot ID, names of routes or references, or recordings.
+The zip holds no summoner name, Riot ID, champions, names of routes or references, or recordings.
 -->
 
 ## 起きたこと / What happened
@@ -23,6 +23,8 @@ The zip holds no summoner name, Riot ID, names of routes or references, or recor
 <!-- リセット、ルートの選び直し、記録のオンとオフ、早送りなど、起きた日時（だいたいでよい）と順番 / Resets, choosing a route again, turning tracking off and on, fast-forward, ... with roughly when and in what order -->
 
 ## 環境 / Environment
+
+<!-- zip を添えたら書かなくてよい（zip に入っている） / Not needed when you attach the zip (it is in there) -->
 
 - Jungle Lap の版 / version:
 - Windows の版 / version:

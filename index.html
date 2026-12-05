@@ -105,7 +105,13 @@
         <li data-i18n="diagnostics.include.app"></li>
         <li data-i18n="diagnostics.include.store"></li>
       </ul>
-      <p data-i18n="diagnostics.excludes"></p>
+      <h3 class="dialog-list-title" data-i18n="diagnostics.excludes"></h3>
+      <ul class="dialog-list">
+        <li data-i18n="diagnostics.exclude.names"></li>
+        <li data-i18n="diagnostics.exclude.champions"></li>
+        <li data-i18n="diagnostics.exclude.routes"></li>
+        <li data-i18n="diagnostics.exclude.recordings"></li>
+      </ul>
       <p class="hint" data-i18n="diagnostics.note"></p>
       <div id="diagnostics-error" class="error error-band" role="alert" hidden>
         <span class="error-text"></span><button type="button" class="link error-close" data-i18n="common.close"></button>
@@ -354,7 +360,10 @@
       <div class="report">
         <span data-i18n="diagnostics.lead"></span>
         <button id="diagnostics-open" type="button" data-i18n="diagnostics.open"></button>
-        <span id="diagnostics-saved" role="status"></span>
+        <span id="diagnostics-saved" role="status" hidden
+          ><span id="diagnostics-saved-text"></span>
+          <button id="diagnostics-reveal" type="button" data-i18n="diagnostics.reveal"></button
+        ></span>
       </div>
       <p>
         Jungle Lap isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.
