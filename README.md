@@ -8,7 +8,6 @@ League of Legends のジャングルのフルクリアをキャンプごとの�
 使う人向けの紹介ページ（画面、入れ方、使い方）は <https://jungle-lap.funamoto.lol/> にある（英語は `/en/`）。
 画面は日本語と英語で、既定は OS の言語に合わせる（日本語でなければ英語）。英語の README（[README.en.md](README.en.md)）は使う人向けの節だけを訳してある。
 旧名は Jungle Clear である。
-2026-12-02 に [kumewata/lol-tools](https://github.com/kumewata/lol-tools) の `apps/jungle-clear` から、履歴ごとこのリポジトリに移した（PR 番号 `#27`〜`#67` は lol-tools の PR を指す）。
 仕様はオーナーの Claude Docs「LoLジャングル フルクリア練習アプリ 仕様」にある。
 画面の作り方と、機能の PR で見る UI/UX の項目は [DESIGN.md](DESIGN.md) にある。
 
@@ -18,9 +17,9 @@ League of Legends のジャングルのフルクリアをキャンプごとの�
 ## データの扱い
 
 - ゲームには書き込まず、入力も自動化しない。読むのは、ゲームが自分の PC に公開する Live Client Data API（`https://127.0.0.1:2999`）の自分の数値だけである。
-- 記録した試行・ルート・お手本・録画は、その PC の中（`%APPDATA%\dev.kumewata.junglelap\` とビデオフォルダの `Jungle Lap`）にだけ保存し、外へは送らない。
+- 記録した試行・ルート・お手本・録画は、その PC の中（`%APPDATA%\Jungle Lap\` とビデオフォルダの `Jungle Lap`）にだけ保存し、外へは送らない。
 - 外につなぐのは、お手本の YouTube 動画を埋め込みで再生するときだけである。
-- 不具合を調べるため、ゲームから読んだ数値とアプリの判断を `%APPDATA%\dev.kumewata.junglelap\diagnostics\` に記録する（下の「不具合の報告」）。これも外へは送らない。
+- 不具合を調べるため、ゲームから読んだ数値とアプリの判断を `%APPDATA%\Jungle Lap\diagnostics\` に記録する（下の「不具合の報告」）。これも外へは送らない。
 
 ## 不具合の報告
 
@@ -55,8 +54,22 @@ Jungle Lap isn't endorsed by Riot Games and doesn't reflect the views or opinion
 4. インストーラの指示どおりに進める。管理者権限は要らず、自分のユーザーにだけ入る。
 5. スタートメニューの「Jungle Lap」から起動し、練習ツールでゲームに入る。
 
-- 新しい版は、新しい setup.exe を同じ手順で入れ直す（自動更新はまだない）。記録したデータは残る。
-- 消すときは、Windows の「設定 → アプリ → インストールされているアプリ」から Jungle Lap をアンインストールする。アンインストーラに「アプリデータを削除」が出てチェックした場合は、記録したデータ（`%APPDATA%\dev.kumewata.junglelap\`）も消える。録画（ビデオフォルダの `Jungle Lap`）は消えない。
+- 新しい版は、新しい setup.exe を同じ手順で入れ直す（自動更新はまだない）。記録したデータは残る（0.2.0 からは下の「[データの場所の引き継ぎ](#データの場所の引き継ぎ)」）。
+- 消すときは、Windows の「設定 → アプリ → インストールされているアプリ」から Jungle Lap をアンインストールする。アンインストーラに「アプリデータを削除」が出てチェックした場合は、記録したデータ（`%APPDATA%\Jungle Lap\`）も消える。録画（ビデオフォルダの `Jungle Lap`）は消えない。
+
+### データの場所の引き継ぎ
+
+0.3.0 から、データを `%APPDATA%\Jungle Lap\` に置く。
+0.2.0 までは、アプリの識別子を名前にしたフォルダに置いていた。
+起動したときに `%APPDATA%\Jungle Lap\store.json` がなければ、次の古いフォルダを順に見て、`store.json` がある最初のフォルダの中身（`diagnostics\` などのフォルダも含む）を新しいフォルダにコピーする。
+
+1. `%APPDATA%\dev.kumewata.junglelap\`（Jungle Lap 0.2.0 まで）
+2. `%APPDATA%\dev.kumewata.jungleclear\`（旧名 Jungle Clear）
+
+古いフォルダは消さない。
+コピーは新しいフォルダに `store.json` がないときだけ行うので、0.3.0 を一度起動したあとに古い版で記録したものは移らない。
+0.2.0 の古いフォルダは、Jungle Lap をアンインストールするときに「アプリデータを削除」にチェックすると一緒に消える。要らなければ手で消してもよい。
+表の「内訳を出す」の開閉の状態は WebView の保存領域にあり、引き継がない（1 回押し直せば戻る）。
 - Windows 11 の「スマート アプリ コントロール」が有効な PC では、署名のないアプリは止められて実行できないことがある。
 
 ### Jungle Clear（旧名）からの入れ替え
@@ -66,13 +79,12 @@ Jungle Lap を入れても Jungle Clear は上書きされず、2 つが並ぶ�
 次の順で入れ替える。
 
 1. Jungle Clear を閉じ、Jungle Lap を入れて 1 回起動する。
-2. 起動したとき、`%APPDATA%\dev.kumewata.junglelap\store.json` がなく `%APPDATA%\dev.kumewata.jungleclear\store.json` があれば、古いフォルダのファイルを新しいフォルダにコピーする。古いフォルダは消さない。
+2. 起動したとき、Jungle Clear のデータ（`%APPDATA%\dev.kumewata.jungleclear\`）を新しいフォルダにコピーする（上の「[データの場所の引き継ぎ](#データの場所の引き継ぎ)」）。古いフォルダは消さない。
 3. 録画のフォルダは、ビデオフォルダの `Jungle Lap` がなく `Jungle Clear` があれば、`Jungle Lap` に名前を変える。名前を変えられなかったとき（ほかのアプリが開いているなど）は、`Jungle Clear` をそのまま読み書きし、次に録画のフォルダを使うときにまた名前の変更を試す。
 4. ルート・お手本・これまでの試行と録画が出ることを確かめてから、「インストールされているアプリ」で Jungle Clear をアンインストールする。このとき「アプリデータを削除」にはチェックしない（チェックしても消えるのは古いフォルダだけだが、念のため残す）。
 5. 古いデータのフォルダ `%APPDATA%\dev.kumewata.jungleclear\` は、要らなくなったら手で消してよい。
 
 Jungle Lap を一度起動してから Jungle Clear を使っても、その記録は Jungle Lap に移らない（コピーは新しいフォルダに `store.json` がないときだけ行う）。
-表の「内訳を出す」の開閉の状態は WebView の保存領域にあり、引き継がない。
 
 ### リリースの作り方（オーナー向け）
 
@@ -313,8 +325,12 @@ Windows 11 には WebView2 が入っているので、インストーラを実�
 既知の弱点：無限ゴールドではゴールドが増えないので自動検知できない（手動で区切る）。キャンプが湧いた後のアイテムの売却や購入の取り消しは、撃破やリセットと見分けられない。レベル 1 のまま、ゴールドが 500 のときにリセットしても区切れない。
 
 変えるときはアプリを閉じてから、データファイルの `settings` を編集する。
-データファイルの場所は、Mac が `~/Library/Application Support/dev.kumewata.junglelap/store.json`、Windows が `%APPDATA%\dev.kumewata.junglelap\store.json` である。
-起動したときに新しい場所に `store.json` がなく、旧名 Jungle Clear の場所（`dev.kumewata.jungleclear`）にあれば、旧い場所のファイルを新しい場所へコピーする（旧い場所は消さない。`src-tauri/src/migrate.rs`）。
+データファイルの場所は、Mac が `~/Library/Application Support/Jungle Lap/store.json`、Windows が `%APPDATA%\Jungle Lap\store.json` である。
+フォルダの名前はアプリの識別子（`tauri.conf.json` の `identifier`）ではなくアプリ名で決め、識別子を変えてもデータは動かない。
+ウィンドウの大きさと位置（`.window-state.json`）も同じフォルダに置く。
+識別子の名前のフォルダに置くのは WebView のデータ（Windows は `%LOCALAPPDATA%\lol.funamoto.junglelap\EBWebView\`）だけである。
+ただし tauri-plugin-window-state が保存のたびに `%APPDATA%\lol.funamoto.junglelap\` を空のまま作る。
+古い場所からのコピーは「[データの場所の引き継ぎ](#データの場所の引き継ぎ)」のとおりで、`tauri::Builder` を作る前に行う（`src-tauri/src/migrate.rs`）。
 
 ### 診断の記録の形（開発者向け）
 

@@ -18,9 +18,9 @@ This README covers what players need. The developer notes (how detection works, 
 ## Your data
 
 - The app never writes to the game and never automates input. It reads only your own numbers from the Live Client Data API that the game serves on your PC (`https://127.0.0.1:2999`).
-- Runs, routes, references and recordings stay on your PC (`%APPDATA%\dev.kumewata.junglelap\` and `Jungle Lap` in your Videos folder). Nothing is sent anywhere.
+- Runs, routes, references and recordings stay on your PC (`%APPDATA%\Jungle Lap\` and `Jungle Lap` in your Videos folder). Nothing is sent anywhere.
 - The only outside connection is playing a reference's YouTube video in the embedded player.
-- To track down bugs, the app logs the numbers it reads from the game and what it decided in `%APPDATA%\dev.kumewata.junglelap\diagnostics\` (see **Report a bug** below). This is not sent anywhere either.
+- To track down bugs, the app logs the numbers it reads from the game and what it decided in `%APPDATA%\Jungle Lap\diagnostics\` (see **Report a bug** below). This is not sent anywhere either.
 
 ## Report a bug
 
@@ -54,14 +54,26 @@ Requirements: 64-bit Windows 10 (1903 or later) or Windows 11, and the League of
 4. Follow the installer. It needs no administrator rights and installs for your user only.
 5. Start Jungle Lap from the Start menu and enter a Practice Tool game.
 
-- To update, install the new setup.exe the same way (there is no auto-update yet). Your data stays.
-- To remove it, uninstall Jungle Lap from Windows **Settings → Apps → Installed apps**. If the uninstaller offers **Delete the application data** and you tick it, your runs and routes (`%APPDATA%\dev.kumewata.junglelap\`) go too. Recordings (`Jungle Lap` in Videos) stay.
+- To update, install the new setup.exe the same way (there is no auto-update yet). Your data stays (from 0.2.0, see [Where your data moved](#where-your-data-moved)).
+- To remove it, uninstall Jungle Lap from Windows **Settings → Apps → Installed apps**. If the uninstaller offers **Delete the application data** and you tick it, your runs and routes (`%APPDATA%\Jungle Lap\`) go too. Recordings (`Jungle Lap` in Videos) stay.
 - On a PC with **Smart App Control** turned on (Windows 11), unsigned apps may be blocked.
+
+### Where your data moved
+
+From 0.3.0 the app keeps its data in `%APPDATA%\Jungle Lap\`. Up to 0.2.0 the folder was named after the app's identifier.
+On a start with no `%APPDATA%\Jungle Lap\store.json`, it looks at these old folders in order and copies everything in the first one that has a `store.json` (folders such as `diagnostics\` too):
+
+1. `%APPDATA%\dev.kumewata.junglelap\` (Jungle Lap up to 0.2.0)
+2. `%APPDATA%\dev.kumewata.jungleclear\` (Jungle Clear, the old name)
+
+The old folder is left as it is. Runs you track in an old version after 0.3.0's first start are not copied.
+Ticking **Delete the application data** when you uninstall Jungle Lap removes the 0.2.0 folder too; you may also delete it yourself.
+Whether the tables are on **Show details** lives in the WebView's storage and is not carried over (click it once more).
 
 ### Moving from Jungle Clear (the old name)
 
 Jungle Lap installs as a separate app and does not replace Jungle Clear.
-On its first start, if it has no data of its own, it copies the data from Jungle Clear's folder (`%APPDATA%\dev.kumewata.jungleclear\`) and renames the recordings folder `Jungle Clear` to `Jungle Lap`. The old data folder is left as it is.
+On its first start, if it has no data of its own, it copies the data from Jungle Clear's folder (`%APPDATA%\dev.kumewata.jungleclear\`, see above) and renames the recordings folder `Jungle Clear` to `Jungle Lap`. The old data folder is left as it is.
 Check that your routes, references, runs and recordings are there, then uninstall Jungle Clear (leave **Delete the application data** unticked).
 Runs you track in Jungle Clear after Jungle Lap's first start are not copied.
 

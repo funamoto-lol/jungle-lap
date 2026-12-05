@@ -163,6 +163,7 @@
           <li>It doesn’t read the game’s memory. It reads the game’s numbers from the Live Client Data API that the game serves on your PC.</li>
           <li>It never writes to the game or automates input, and gives no in-game advice.</li>
           <li>Runs, routes, references and recordings are saved only on your PC and never sent anywhere.</li>
+          <li>To track down bugs, the app logs the numbers it reads from the game, and when and why each run began and ended, one file per day in the diagnostics folder of its data folder (<code>%APPDATA%\Jungle Lap</code>; up to 20 MB in all). Only when you click <b>Export diagnostics</b> at the very bottom of the page does it save the tracking log of the last 7 days, versions and settings in one zip on your PC. The zip holds no summoner name, Riot ID, champions, names of routes or references, or recordings, and is never sent anywhere. Whether to attach it to an issue when you report a bug is up to you.</li>
           <li>There is no server and no account, and nothing sends your data. The app connects out only to play a reference’s YouTube video (the embed and <b>Open in browser</b>).</li>
         </ul>
         <h3>Other practice isn’t tracked</h3>
