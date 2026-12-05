@@ -337,7 +337,12 @@ const messages: Record<Key, Message> = {
   "review.refresh.title": "Reload runs and recordings",
   "review.empty": "No runs on this route yet. Full clear in Practice Tool to review the run here.",
   "review.empty.noRecording":
-    "No runs on this route have a recording. Keep ‘Record’ checked in the header and full clear in Practice Tool (Windows only) to record the run and review it here.",
+    "No runs on this route have a recording. Keep ‘Track’ and ‘Record’ checked in the header and full clear in Practice Tool (Windows only) to record the run and review it here.",
+  "review.unlisted": {
+    one: "{count} run without a recording is not listed.",
+    other: "{count} runs without a recording are not listed.",
+  },
+  "review.openNoRecording": "Run {trial}: no recording found (looked in {dir})",
   "review.trial": "Run",
   "review.outside.route": "Other route",
   "review.outside.older": "Older than this list",
@@ -380,7 +385,6 @@ const messages: Record<Key, Message> = {
   "review.recordingBefore": "Recording before: {range}",
   "review.recordingAfter": "Recording after: {range}",
   "review.recording": "Recording {id} (started {started})",
-  "review.notFound": "No recording found for this run (looked in {dir})",
   "review.noVideoFolder": "Videos folder unknown",
   "review.noReference": "No reference",
   "review.comparing": "Compared with reference {name}",
@@ -703,7 +707,7 @@ const messages: Record<Key, Message> = {
           On Windows, the app records the game screen itself and shows the video of a run. With <b>Track</b> and <b>Record</b> checked, recording starts once it is connected to a Practice Tool game and finds the LoL window (no other mode is recorded), and stops when the game disconnects or the app closes. While recording, <b>Recording</b> shows at the top and Windows draws a yellow border around the LoL window (it isn't in the video). No sound is recorded.
         </p>
         <p>
-          Recordings are saved in Jungle Lap in your Videos folder, one per game (1080p, 30fps, 8 Mbps, about 1.8 GB for 30 minutes). Once this app's recordings pass 20 GB, the oldest are deleted. A run is linked to the recording it started in, so a run without one shows <b>No recording</b> in <b>Past runs</b> and is left out of <b>Review recording</b> (LoL Guide recordings are not read). Pick a run in <b>Review recording</b> (like <b>Past runs</b>, it lists the runs of the route at the top, those with a recording), or press <b>Watch recording</b> in <b>Past runs</b>.
+          Recordings are saved in Jungle Lap in your Videos folder, one per game (1080p, 30fps, 8 Mbps, about 1.8 GB for 30 minutes). Once this app's recordings pass 20 GB, the oldest are deleted. A run is linked to the recording it started in, so a run without one shows <b>No recording</b> in <b>Past runs</b> and is left out of <b>Review recording</b> (LoL Guide recordings are not read). Pick a run in <b>Review recording</b> (like <b>Past runs</b>, it lists the recorded runs of the route at the top), or press <b>Watch recording</b> in <b>Past runs</b>.
         </p>
         <h4>Keys for marks</h4>
         <table class="guide-keys">

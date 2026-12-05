@@ -336,7 +336,9 @@ const messages = {
   "review.refresh.title": "試行と録画を読み直す",
   "review.empty": "このルートの試行はまだない。練習ツールでフルクリアすると、ここで見直せる。",
   "review.empty.noRecording":
-    "このルートの試行には録画がない。ヘッダーの「録画」に印を付けたまま練習ツールでフルクリアすると（Windows のみ）、録画され、ここで見直せる。",
+    "このルートの試行には録画がない。ヘッダーの「記録」と「録画」に印を付けたまま練習ツールでフルクリアすると（Windows のみ）、録画され、ここで見直せる。",
+  "review.unlisted": "録画のない試行（{count} 件）は出さない。",
+  "review.openNoRecording": "試行 {trial}: 録画が見つからない（探した場所: {dir}）",
   "review.trial": "試行",
   "review.outside.route": "ほかのルートの試行",
   "review.outside.older": "一覧より古い試行",
@@ -379,7 +381,6 @@ const messages = {
   "review.recordingBefore": "直前の録画: {range}",
   "review.recordingAfter": "直後の録画: {range}",
   "review.recording": "録画 {id}（{started} 開始）",
-  "review.notFound": "この試行の録画が見つからない（探した場所: {dir}）",
   "review.noVideoFolder": "ビデオフォルダが分からない",
   "review.noReference": "お手本なし",
   "review.comparing": "お手本「{name}」と比べる",

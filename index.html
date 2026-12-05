@@ -145,6 +145,8 @@
           <label id="review-trial-field"><span data-i18n="review.trial"></span> <select id="review-trial"></select></label>
           <button id="review-refresh" type="button" data-i18n-title="review.refresh.title" data-i18n="review.refresh"></button>
         </div>
+        <!-- How many of the route's trials are left out for having no recording (DESIGN.md「選択肢」). -->
+        <p id="review-unlisted" class="hint" hidden></p>
         <details class="help">
           <summary data-i18n="common.howTo"></summary>
           <p class="hint" data-i18n-html="review.help.1"></p>
@@ -152,7 +154,8 @@
           <p class="hint" data-i18n-html="review.help.3"></p>
         </details>
         <p id="review-error" class="error" hidden></p>
-        <p id="review-info" class="hint"></p>
+        <!-- Read out when a trial opens: the picker does not name one without a recording. -->
+        <p id="review-info" class="hint" role="status"></p>
         <ul id="review-nearby" class="hint" hidden></ul>
         <div id="review-videos" class="videos">
           <video id="review-video" controls preload="metadata" hidden></video>

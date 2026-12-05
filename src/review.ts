@@ -43,6 +43,7 @@ type TrialTime = { from_ms: number; to_ms: number | null; estimated: boolean; le
 type RecordingTimes = { id: string; started_at_ms: number; ended_at_ms: number };
 type ReviewView = {
   trial_id: number;
+  summary: TrialSummary;
   recording: { id: string; video_path: string; started_at_ms: number } | null;
   rows: ReviewRow[];
   loss: Loss | null;
@@ -213,6 +214,20 @@ function showNote(text: string | null) {
   $("review-note").hidden = !text;
 }
 
+// A trial without a recording is not in the picker, so the line under it
+// names the trial (with its route when not the header's) and is read out.
+function renderMissing(v: ReviewView) {
+  const trial = trialSummaryLabel(v.summary, { route: !!trials && v.summary.route_id !== trials.route_id });
+  setInfo(t("review.openNoRecording", { trial, dir: v.recordings_dir ?? t("review.noVideoFolder") }));
+}
+
+// `#review-info` is a live region: write it only when it changes, so a mark
+// or a reference change does not read it out again.
+function setInfo(text: string) {
+  const info = $("review-info");
+  if (info.textContent !== text) info.textContent = text;
+}
+
 function render(v: ReviewView) {
   view = v;
   const video = $<HTMLVideoElement>("review-video");
@@ -222,12 +237,12 @@ function render(v: ReviewView) {
       video.src = convertFileSrc(v.recording.video_path);
     }
     const started = format("dateTimeLong")(new Date(v.recording.started_at_ms), language().locale);
-    $("review-info").textContent = t("review.recording", { id: v.recording.id, started });
+    setInfo(t("review.recording", { id: v.recording.id, started }));
   } else {
     loadedVideo = null;
     video.removeAttribute("src");
     video.load();
-    $("review-info").textContent = t("review.notFound", { dir: v.recordings_dir ?? t("review.noVideoFolder") });
+    renderMissing(v);
   }
   const nearby = v.recording ? [] : nearbyText(v);
   $("review-nearby").innerHTML = nearby.map((line) => `<li>${escapeHtml(line)}</li>`).join("");
@@ -349,6 +364,12 @@ function renderTrials() {
   const empty = $("review-empty");
   empty.hidden = list.trials.length > 0;
   empty.textContent = t(list.unrecorded ? "review.empty.noRecording" : "review.empty");
+  // With some listed, say that the others were left out (DESIGN.md「選択肢」).
+  const unlisted = $("review-unlisted");
+  unlisted.hidden = !(list.trials.length > 0 && list.unrecorded > 0);
+  unlisted.textContent = unlisted.hidden ? "" : t("review.unlisted", { count: list.unrecorded });
+  // The route name in the open trial's line follows the header's route.
+  if (view && !view.recording) renderMissing(view);
 }
 
 /**

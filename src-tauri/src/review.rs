@@ -365,6 +365,9 @@ pub struct Nearby {
 #[derive(Serialize)]
 pub struct ReviewView {
     trial_id: u64,
+    /// The picker's line for the trial, to name one the picker does not list
+    /// (opened from the trend without a recording).
+    summary: TrialSummary,
     recording: Option<RecordingView>,
     rows: Vec<ReviewRow>,
     /// Where the most time was lost to the reference, if anywhere.
@@ -578,6 +581,7 @@ fn with_trial(
     let splits = trial_rows(&camps, &trial, reference);
     Ok(ReviewView {
         trial_id,
+        summary: trial_summary(&trial, app.store.route(&trial.route_id)),
         loss: biggest_loss(&splits),
         breakdown: breakdown(&splits),
         rows: review_rows(&camps, &trial, reference, recording),
