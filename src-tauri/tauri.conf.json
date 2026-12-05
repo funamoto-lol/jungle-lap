@@ -33,9 +33,11 @@
   "bundle": {
     "active": true,
     "targets": ["nsis"],
+    "publisher": "funamoto",
     "windows": {
       "nsis": {
-        "languages": ["Japanese"]
+        "languages": ["Japanese"],
+        "installerHooks": "./windows/installer-hooks.nsh"
       }
     },
     "icon": [
