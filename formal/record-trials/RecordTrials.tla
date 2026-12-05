@@ -180,7 +180,8 @@ PollPractice ==
     /\ UNCHANGED <<mode, game, clear, clears, recordTrials, recEnabled>>
 
 \* What OtherMode, the DISCONNECT_AFTER-th failed poll, turning trials off and
-\* choosing a route share: Tracker::disconnect or set_route, then App::record.
+\* choosing a route (when it closes the trial) share: Tracker::disconnect or
+\* set_route, then App::record.
 Disconnect(extra) ==
     /\ cur' = NoTrial /\ hasPrev' = FALSE
     /\ savedWaiting' = SavesWaiting(Close(cur, extra), NoTrial, recordTrials, skip)
@@ -233,10 +234,15 @@ TurnTrialsOff ==
     /\ UNCHANGED <<mode, game, clear, clears, resetUnseen, recEnabled, failures,
                    lastGame, nextId, seen>>
 
-\* App::select_route: Tracker::set_route closes the trial and forgets `prev`;
-\* the recorder and `skip` are not touched.
+\* App::select_route: Tracker::set_route moves a running trial with no kill
+\* and no pending cluster (`extra`) to the new route, keeping it and `prev`;
+\* any other trial it closes, forgetting `prev`. The recorder and `skip` are
+\* not touched.
 ChooseRoute ==
-    /\ \E extra \in BOOLEAN : Disconnect(extra)
+    /\ \E extra \in BOOLEAN :
+        IF cur.id # 0 /\ cur.kills = 0 /\ ~extra
+        THEN UNCHANGED <<cur, hasPrev, savedWaiting>>
+        ELSE Disconnect(extra)
     /\ skip' = KeepSkip
     /\ UNCHANGED <<mode, game, clear, clears, resetUnseen, recordTrials, recEnabled,
                    failures, lastGame, nextId, recording, seen, waiting>>
