@@ -54,7 +54,7 @@ Requirements: 64-bit Windows 10 (1903 or later) or Windows 11, and the League of
 4. Follow the installer. It needs no administrator rights and installs for your user only.
 5. Start Jungle Lap from the Start menu and enter a Practice Tool game.
 
-- To update, install the new setup.exe the same way (there is no auto-update yet). Your data stays (from 0.2.0, see [Where your data moved](#where-your-data-moved)).
+- To update, install the new setup.exe the same way (there is no auto-update yet). Your data stays (from 0.2.0, see [Where your data moved](#where-your-data-moved)). If the installer removes the old version first and its uninstaller appears, leave **Delete the application data** unticked: ticking it deletes the data before it is carried over.
 - To remove it, uninstall Jungle Lap from Windows **Settings → Apps → Installed apps**. If the uninstaller offers **Delete the application data** and you tick it, your runs and routes (`%APPDATA%\Jungle Lap\`) go too. Recordings (`Jungle Lap` in Videos) stay.
 - On a PC with **Smart App Control** turned on (Windows 11), unsigned apps may be blocked.
 
@@ -67,8 +67,9 @@ On a start with no `%APPDATA%\Jungle Lap\store.json`, it looks at these old fold
 2. `%APPDATA%\dev.kumewata.jungleclear\` (Jungle Clear, the old name)
 
 The old folder is left as it is. Runs you track in an old version after 0.3.0's first start are not copied.
+If the copy fails (no free disk space, another app holding a file open), the app uses the old folder as it is for that run and says so in a band at the top. The next start tries again.
 Ticking **Delete the application data** when you uninstall Jungle Lap removes the 0.2.0 folder too; you may also delete it yourself.
-Whether the tables are on **Show details** lives in the WebView's storage and is not carried over (click it once more).
+Only the tables' **Show details** isn't carried over, as it lives in the WebView's storage; click it once more.
 
 ### Moving from Jungle Clear (the old name)
 

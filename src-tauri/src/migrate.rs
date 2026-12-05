@@ -23,28 +23,54 @@ pub const OLD_RECORDINGS_DIR_NAME: &str = "Jungle Clear";
 
 const STORE_FILE: &str = "store.json";
 
+/// Where the store is copied to before it is renamed into place, as
+/// `Store::save` writes it.
+const STORE_TMP: &str = "store.json.tmp";
+
 /// WebView data some platforms keep in the data folder: the browser's own,
 /// tied to the identifier, and not the app's to copy.
 const WEBVIEW_DIR: &str = "EBWebView";
 
-/// The data folder under `base` (the OS data directory), after copying the
-/// newest old folder that has a store into it when it has none. Returns the
-/// folder and the old folder copied from, if any.
-pub fn data_dir(base: &Path) -> (PathBuf, io::Result<Option<PathBuf>>) {
+/// What happened to the data of an earlier version on this start.
+#[derive(Debug)]
+pub enum CarryOver {
+    /// Nothing to carry over: the folder has a store, or no old one has.
+    Nothing,
+    /// Copied from this old folder.
+    Copied(PathBuf),
+    /// Copying from this old folder failed. The old folder is used as it is
+    /// for this run, so nothing is lost and the next start tries again.
+    Failed(PathBuf, io::Error),
+}
+
+/// The folder to keep the data in for this run, under `base` (the OS data
+/// directory): `DATA_DIR_NAME`, after copying into it the newest old folder
+/// that has a store when it has none. When that copy fails, the old folder
+/// itself: a store first saved in the new folder would stop every later try.
+pub fn data_dir(base: &Path) -> (PathBuf, CarryOver) {
     let new = base.join(DATA_DIR_NAME);
-    let copied = OLD_DATA_DIR_NAMES
+    if new.join(STORE_FILE).exists() {
+        return (new, CarryOver::Nothing);
+    }
+    let Some(old) = OLD_DATA_DIR_NAMES
         .iter()
         .map(|name| base.join(name))
         .find(|old| old.join(STORE_FILE).is_file())
-        .map_or(Ok(None), |old| {
-            copy_app_data(&old, &new).map(|done| done.then_some(old))
-        });
-    (new, copied)
+    else {
+        return (new, CarryOver::Nothing);
+    };
+    match copy_app_data(&old, &new) {
+        Ok(true) => (new, CarryOver::Copied(old)),
+        Ok(false) => (new, CarryOver::Nothing),
+        Err(err) => (old.clone(), CarryOver::Failed(old, err)),
+    }
 }
 
 /// Copies everything in `old` to `new`, folders too, when `new` has no store
-/// and `old` has one. `old` is left as it was. The store is copied last, so a
-/// copy cut short is retried on the next start. Returns whether it copied.
+/// and `old` has one. `old` is left as it was. The store is copied last,
+/// through a temporary file renamed into place, so a store in `new` is
+/// always whole and a copy cut short is retried on the next start. Returns
+/// whether it copied.
 pub fn copy_app_data(old: &Path, new: &Path) -> io::Result<bool> {
     if new.join(STORE_FILE).exists() || !old.join(STORE_FILE).is_file() {
         return Ok(false);
@@ -53,12 +79,14 @@ pub fn copy_app_data(old: &Path, new: &Path) -> io::Result<bool> {
     for entry in fs::read_dir(old)? {
         let entry = entry?;
         let name = entry.file_name();
-        if name == STORE_FILE || name == WEBVIEW_DIR {
+        if name == STORE_FILE || name == STORE_TMP || name == WEBVIEW_DIR {
             continue;
         }
         copy_entry(&entry.path(), &new.join(name))?;
     }
-    fs::copy(old.join(STORE_FILE), new.join(STORE_FILE))?;
+    let tmp = new.join(STORE_TMP);
+    fs::copy(old.join(STORE_FILE), &tmp)?;
+    fs::rename(&tmp, new.join(STORE_FILE))?;
     Ok(true)
 }
 
@@ -199,6 +227,47 @@ mod tests {
     }
 
     #[test]
+    fn a_store_copy_cut_short_is_never_taken_for_a_whole_one() {
+        let root = dir("tmp");
+        let old = root.join("old");
+        let new = root.join("new");
+        fs::create_dir_all(&old).unwrap();
+        fs::create_dir_all(&new).unwrap();
+        fs::write(old.join("store.json"), "old").unwrap();
+        fs::write(old.join("store.json.tmp"), "stale").unwrap();
+        // The store's copy stopped half way last time.
+        fs::write(new.join("store.json.tmp"), "ha").unwrap();
+
+        assert!(copy_app_data(&old, &new).unwrap());
+
+        assert_eq!(fs::read_to_string(new.join("store.json")).unwrap(), "old");
+        assert!(!new.join("store.json.tmp").exists());
+    }
+
+    #[test]
+    fn a_failed_copy_keeps_using_the_old_folder_and_tries_again() {
+        let base = dir("fail");
+        let lap = base.join("dev.kumewata.junglelap");
+        fs::create_dir_all(&lap).unwrap();
+        fs::write(lap.join("store.json"), "lap").unwrap();
+        // A file where the new folder should be: creating it fails.
+        fs::write(base.join("Jungle Lap"), "").unwrap();
+
+        let (dir, carry) = data_dir(&base);
+
+        assert_eq!(dir, lap);
+        assert!(matches!(carry, CarryOver::Failed(ref from, _) if *from == lap));
+        assert_eq!(fs::read_to_string(lap.join("store.json")).unwrap(), "lap");
+
+        // Once the way is clear, the next start copies.
+        fs::remove_file(base.join("Jungle Lap")).unwrap();
+        let (dir, carry) = data_dir(&base);
+        assert_eq!(dir, base.join("Jungle Lap"));
+        assert!(matches!(carry, CarryOver::Copied(_)));
+        assert_eq!(fs::read_to_string(dir.join("store.json")).unwrap(), "lap");
+    }
+
+    #[test]
     fn carries_over_the_newest_old_folder_with_a_store() {
         let base = dir("newest");
         let lap = base.join("dev.kumewata.junglelap");
@@ -211,7 +280,7 @@ mod tests {
         let (new, copied) = data_dir(&base);
 
         assert_eq!(new, base.join("Jungle Lap"));
-        assert_eq!(copied.unwrap(), Some(lap.clone()));
+        assert!(matches!(copied, CarryOver::Copied(ref from) if *from == lap));
         assert_eq!(fs::read_to_string(new.join("store.json")).unwrap(), "lap");
         assert!(lap.join("store.json").exists());
     }
@@ -227,7 +296,7 @@ mod tests {
 
         let (new, copied) = data_dir(&base);
 
-        assert_eq!(copied.unwrap(), Some(clear));
+        assert!(matches!(copied, CarryOver::Copied(ref from) if *from == clear));
         assert_eq!(fs::read_to_string(new.join("store.json")).unwrap(), "clear");
     }
 
@@ -243,7 +312,7 @@ mod tests {
 
         let (new, copied) = data_dir(&base);
 
-        assert_eq!(copied.unwrap(), None);
+        assert!(matches!(copied, CarryOver::Nothing));
         assert_eq!(fs::read_to_string(new.join("store.json")).unwrap(), "own");
         assert!(!new.join("reviews.json").exists());
     }
@@ -255,7 +324,7 @@ mod tests {
         let (new, copied) = data_dir(&base);
 
         assert_eq!(new, base.join("Jungle Lap"));
-        assert_eq!(copied.unwrap(), None);
+        assert!(matches!(copied, CarryOver::Nothing));
         assert!(!new.exists());
     }
 

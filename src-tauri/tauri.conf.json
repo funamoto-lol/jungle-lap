@@ -11,6 +11,10 @@
   },
   "app": {
     "withGlobalTauri": false,
+    "appDirectoriesOverride": {
+      "config": "$DATA/Jungle Lap",
+      "data": "$DATA/Jungle Lap"
+    },
     "windows": [
       {
         "title": "Jungle Lap",
