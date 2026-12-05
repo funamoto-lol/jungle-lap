@@ -54,7 +54,7 @@ Click **Guide** at the top of the window for a step-by-step practice guide. In s
 
 1. **Pick a route.** Use a built-in one (“Red start, 6 camps” or “Blue start, 6 camps”) or make your own with **Make a route** by clicking the camps in order.
 2. **Make a reference.** Enter the in-game time each camp died (e.g. `1:42`), enter them with keys while watching a YouTube clear (**Type while watching**), or turn one of your completed runs into a reference (**Use a run as the reference**).
-3. **Clear in Practice Tool.** Each kill fills the split table. A time reset ends the run, and it is kept under **Past runs**. If you choose another route after a camp is down, or the game connection drops mid-game, the run so far is kept and tracking resumes at the next time reset. The same goes when you open the app in the middle of a game. That way every saved run is timed from a reset (or the game start).
+3. **Clear in Practice Tool.** Each kill fills the split table. A time reset ends the run, and it is kept under **Past runs**, which starts with the latest few (the buttons under it bring up older runs). If you choose another route after a camp is down, or the game connection drops mid-game, the run so far is kept and tracking resumes at the next time reset. The same goes when you open the app in the middle of a game. That way every saved run is timed from a reset (or the game start).
 4. **Review the recording.** From the **Biggest loss** and **Next:** lines, open the moment in the app's own recording. Mark when you engage (`A`) and leave (`D`) a camp to split travel from fight exactly.
 5. **Watch your progress** with **Stats** and **Trend**: find the camps you lose time on and the ones that vary, practice them, and check whether your recent runs changed.
 
