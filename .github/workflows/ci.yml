@@ -77,7 +77,9 @@ jobs:
       # ("Jungle Lap_<version>_x64-setup.exe"). The release carries it under
       # dotted names, as v0.1.0 did when GitHub replaced the space: the
       # versioned name for links already handed out, and a versionless one for
-      # the site's releases/latest/download/Jungle.Lap_x64-setup.exe. Naming
+      # releases/latest/download/Jungle.Lap_x64-setup.exe, where
+      # https://funamoto.lol/jungle-lap/download (the site's button) sends
+      # people. Naming
       # here, on every run, catches a name change before a tag is pushed.
       - name: Name the installer for the release
         shell: bash

@@ -1,11 +1,11 @@
 # Jungle Lap
 
-[![CI](https://github.com/kumewata/jungle-lap/actions/workflows/ci.yml/badge.svg)](https://github.com/kumewata/jungle-lap/actions/workflows/ci.yml)
+[![CI](https://github.com/funamoto-lol/jungle-lap/actions/workflows/ci.yml/badge.svg)](https://github.com/funamoto-lol/jungle-lap/actions/workflows/ci.yml)
 
 日本語 | [English](README.en.md)
 
 League of Legends のジャングルのフルクリアをキャンプごとのスプリットで計測し、お手本と比べる Windows の練習アプリ。
-使う人向けの紹介ページ（画面、入れ方、使い方）は <https://kumewata.github.io/jungle-lap/> にある（英語は `/en/`）。
+使う人向けの紹介ページ（画面、入れ方、使い方）は <https://jungle-lap.funamoto.lol/> にある（英語は `/en/`）。
 画面は日本語と英語で、既定は OS の言語に合わせる（日本語でなければ英語）。英語の README（[README.en.md](README.en.md)）は使う人向けの節だけを訳してある。
 旧名は Jungle Clear である。
 2026-12-02 に [kumewata/lol-tools](https://github.com/kumewata/lol-tools) の `apps/jungle-clear` から、履歴ごとこのリポジトリに移した（PR 番号 `#27`〜`#67` は lol-tools の PR を指す）。
@@ -31,7 +31,7 @@ Jungle Lap isn't endorsed by Riot Games and doesn't reflect the views or opinion
 
 動く条件：64 ビットの Windows 10（1903 以降）か Windows 11 と、League of Legends の練習ツール。
 
-1. [最新版のインストーラ](https://github.com/kumewata/jungle-lap/releases/latest/download/Jungle.Lap_x64-setup.exe)（`Jungle.Lap_x64-setup.exe`）を落とす。ほかの版は [Releases](https://github.com/kumewata/jungle-lap/releases) にあり、名前に版が入った `Jungle.Lap_<版>_x64-setup.exe` も同じ中身である。
+1. [最新版のインストーラ](https://funamoto.lol/jungle-lap/download)（`Jungle.Lap_x64-setup.exe`）を落とす。ほかの版は [Releases](https://github.com/funamoto-lol/jungle-lap/releases) にあり、名前に版が入った `Jungle.Lap_<版>_x64-setup.exe` も同じ中身である。
 2. 落としたファイルを実行する。インストーラに署名をしていないので、「Windows によって PC が保護されました」（Microsoft Defender SmartScreen）が出る。
 3. 「詳細情報」を押し、出てきた「実行」を押す。
 4. インストーラの指示どおりに進める。管理者権限は要らず、自分のユーザーにだけ入る。
@@ -202,6 +202,7 @@ Windows 11 には WebView2 が入っているので、インストーラを実�
    これまでの試行の各行の先頭に、試行を始めた日時（例: `11/29 11:24`、PC のローカル時刻）を出す。開始の日時を保存する前の試行は「日時不明」と出す。
    これまでの試行には、最後まで回った試行は総合差（最後のキャンプの累計差）を、途中で止めた試行は最後に倒したキャンプまでの累計差を出す。
    試行には、始めたときのチャンピオンを Live Client Data API から取って保存し、これまでの試行の各行に出す。取れなかった試行と、チャンピオンを保存する前の試行は「チャンピオン不明」と出す。
+   これまでの試行は、ヘッダーで選んでいるルートの直近の数件（件数は DESIGN.md の「一覧ごとの件数」）から出し、下に出している件数と全部の件数を出す。下のボタンで、次の数件、全件、最初の数件に戻すを選べる。広げたまま新しい試行が終わると、件数はそのままで先頭に入る。広げた件数は保存しないので、アプリを開き直すか、ルートを選び直すと最初の数件に戻る。推移から出ていない古い試行を開くと、その試行が出るまで広げる。「録画で見直す」で開いている試行は、「これまでの試行で開く」でその行に移れる。
 4. 時間リセットで試行が区切られる。全キャンプを回る前にリセットした試行は「中断」として残る。
 5. 自動判定が外れたら「手動で区切る」「直前の区切りを取り消す」で直す。
    終わった試行は、「これまでの試行」の各行のボタンで直す（ウィンドウの幅が 800 以下のときは、行の「…」でボタンの一覧を開く）。どちらも確認のダイアログを出してから実行する。表が横に収まらないときは、右端に影が出て、横にスクロールできることを示す。「現在の試行」は、リセットで区切られてから直す。
@@ -228,7 +229,7 @@ Windows 11 には WebView2 が入っているので、インストーラを実�
    - 上のタイルに、直近の N 回の平均（お手本差と、最初からの変化）、ベスト（お手本差）、最初の N 回の平均、お手本のクリアタイムを出す。完走が 2N 回に満たないときは、最初と直近が重ならないよう完走の半分の回数で比べ、そう書く。完走が 1 回だけなら比べず、その回をベストとして出す。
    - 「区間ごとの変化」は、前の撃破から次の撃破まで（1 つ目は湧きから）の区間ごとに、最初 N 回の平均、直近 N 回の平均、ベスト、お手本、直近−お手本（主役）、最初からの変化を出す。直近−お手本が一番大きい区間を、表の上の「次:」の行に出す。最初からの変化は自分の昔との比較なので、赤緑を付けない。
    - 中断した試行、計測中の試行、湧く前の撃破がある試行、「集計に入れる」の印を外した試行は入れない。外した試行は「試行ごとのタイム」の表に「集計外」と出て残り、表の「集計に入れる」の列からも切り替えられる。日時のない古い試行は記録順のまま並べ、日時の欄を空にする。
-   - グラフの点か表の回の番号（#14 など）を押すと、その試行を開く。ヘッダーで同じルートを選んでいて「これまでの試行」に出ている試行はそこで開き、ほかは「録画で見直す」で開く。
+   - グラフの点か表の回の番号（#14 など）を押すと、その試行を開く。ヘッダーで同じルートを選んでいれば「これまでの試行」で開き（出ていない古い試行は、そこまで一覧を広げる）、ほかは「録画で見直す」で開く。
 
 ### お手本の動画
 

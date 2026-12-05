@@ -103,6 +103,11 @@ const messages: Record<Key, Message> = {
   // ── Past runs ──
   "history.title": "Past runs",
   "history.empty": "No runs yet. Full clear in Practice Tool and they appear here.",
+  "history.shown": { one: "Showing the latest {shown} of {count} run", other: "Showing the latest {shown} of {count} runs" },
+  "history.shownAll": { one: "Showing all {count} run", other: "Showing all {count} runs" },
+  "history.more": "Show {count} more",
+  "history.all": "Show all",
+  "history.less": "Show the latest {count}",
   "trial.championUnknown": "Champion unknown",
   "trial.camps": { one: "{count} camp", other: "{count} camps" },
   "trial.lastKill": "Last kill {time}",
@@ -335,6 +340,8 @@ const messages: Record<Key, Message> = {
   "review.title": "Review recording",
   "review.refresh": "Reload",
   "review.refresh.title": "Reload runs and recordings",
+  "review.inHistory": "Open in Past runs",
+  "review.inHistory.title": "Open this run in ‘Past runs’ (count in stats, change route, delete)",
   "review.empty": "No runs on this route yet. Full clear in Practice Tool to review the run here.",
   "review.empty.noRecording":
     "No runs on this route have a recording. Keep ‘Track’ and ‘Record’ checked in the header and full clear in Practice Tool (Windows only) to record the run and review it here.",
@@ -666,7 +673,7 @@ const messages: Record<Key, Message> = {
   "guide.record": `<h3>2. Tracking</h3>
         <ol>
           <li>Full clear along the route. Each kill fills the <b>Current run</b> table (kills are detected from how your gold goes up).</li>
-          <li>Reset the time in Practice Tool and the run ends and the next begins. Just reset and full clear, again and again, and runs pile up in <b>Past runs</b>.</li>
+          <li>Reset the time in Practice Tool and the run ends and the next begins. Just reset and full clear, again and again, and runs pile up in <b>Past runs</b>. <b>Past runs</b> starts with the latest few; the buttons under it bring up older runs. Reopening the app or choosing another route at the top goes back to the latest few.</li>
         </ol>
         <ul>
           <li><strong>Completed</strong>: a run that killed every camp on the route.</li>
@@ -788,7 +795,7 @@ const messages: Record<Key, Message> = {
         <ul>
           <li>The numbers on top are the average of the last N (delta to the reference and change since the first N), the best (delta to the reference), the average of the first N, and the reference's clear time.</li>
           <li><b>Change per split</b> shows, for each split from one kill to the next (from the spawn for the first), the average of the first N and the last N, the best, the reference, latest − ref, and the change since the first. A + (red) latest − ref is a split you can still improve; the largest shows as <b>Next:</b> above the table. A − since first is a split that got faster (no color, since it compares you with your past self).</li>
-          <li>Click a point on the chart, or a run number such as #14 in <b>Time per run</b>, to open that run. If the route at the top matches and the run is in <b>Past runs</b>, it opens there; otherwise in <b>Review recording</b>.</li>
+          <li>Click a point on the chart, or a run number such as #14 in <b>Time per run</b>, to open that run. If the route at the top matches, it opens in <b>Past runs</b> (an older run not shown there brings the list down to it); otherwise in <b>Review recording</b>.</li>
         </ul>
         <h4>Leaving outliers out</h4>
         <p>
@@ -801,7 +808,7 @@ const messages: Record<Key, Message> = {
         <ul>
           <li>It never writes to the game or automates input. It only reads your own numbers from the Live Client Data API that the game serves on your PC.</li>
           <li>It tracks only in Practice Tool. What it saves stays on this PC and is never sent anywhere. Reference videos play through YouTube's embed.</li>
-          <li>MIT license. The source is on GitHub at kumewata/jungle-lap.</li>
+          <li>MIT license. The source is on GitHub at funamoto-lol/jungle-lap.</li>
           <li>Switch the language with <b>Language</b> at the very bottom of the page (your system language by default).</li>
         </ul>`,
 };
