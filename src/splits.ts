@@ -131,11 +131,14 @@ export type TrialSummary = {
   started_at_ms: number | null;
 };
 
-/** The picker's line for a trial, with the last kill written as in the trial history. */
-export function trialSummaryLabel(s: TrialSummary): string {
+/**
+ * The picker's line for a trial, with the last kill written as in the trial
+ * history. `route: false` leaves out the route, for a list of one route.
+ */
+export function trialSummaryLabel(s: TrialSummary, { route = true }: { route?: boolean } = {}): string {
   return [
     dateTime(s.started_at_ms),
-    routeName({ id: s.route_id, name: s.route_name }),
+    ...(route ? [routeName({ id: s.route_id, name: s.route_name })] : []),
     statusLabel(s.status),
     `${s.kills}/${s.camps}`,
     t("trial.lastKill", { time: clock(s.last_kill) }),

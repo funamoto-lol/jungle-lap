@@ -241,4 +241,6 @@ test("the review picker writes a trial with no kept kill like the trial history"
   };
   assert.equal(trialSummaryLabel(aborted), "日時不明 ・ 赤始動 6 キャンプ（青終わり） ・ 中断 ・ 0/6 ・ 最終撃破 --:--.-");
   assert.match(trialSummaryLabel({ ...aborted, kills: 2, last_kill: 85 }), / ・ 2\/6 ・ 最終撃破 1:25\.0$/);
+  // In a list of one route, the route is left out.
+  assert.equal(trialSummaryLabel(aborted, { route: false }), "日時不明 ・ 中断 ・ 0/6 ・ 最終撃破 --:--.-");
 });
