@@ -581,6 +581,7 @@ const messages = {
 
   // ── バックエンドの文（src-tauri の Msg のキー） ──
   "error.internal": "{detail}",
+  "error.carryOver": "前の版のデータを新しいフォルダに引き継げませんでした（{detail}）。いまは前の版のフォルダのまま使っていて、データは失われていません。ディスクの空きを確かめて、アプリを起動し直してください。",
   "error.trialNotFound": "試行が見つかりません",
   "error.referenceNotFound": "お手本が見つかりません",
   "error.referenceRouteNotFound": "お手本のルートが見つかりません",

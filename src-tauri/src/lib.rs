@@ -13,7 +13,7 @@ mod store;
 mod tracker;
 mod trend;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -85,6 +85,9 @@ struct App {
     /// How many trials the history shows, asked by the window
     /// (`set_history_len`). Not saved: every run starts at `HISTORY_PAGE`.
     history_len: HistoryLen,
+    /// Why the data of an earlier version could not be carried over on this
+    /// start (`carried`), for the window to say.
+    carry_over_error: Option<Msg>,
 }
 
 /// The history's length for one route: another route starts at
@@ -180,6 +183,9 @@ struct Snapshot {
     /// The language chosen for the window (`Settings::language`), `None`
     /// to follow the OS.
     language: Option<String>,
+    /// Set when the data of an earlier version could not be carried over on
+    /// this start: the run uses the old folder, and the next start tries again.
+    carry_over_error: Option<Msg>,
 }
 
 fn now_ms() -> u64 {
@@ -227,7 +233,32 @@ impl App {
             last_export: None,
             clock_noted: None,
             history_len: HistoryLen::default(),
+            carry_over_error: None,
         }
+    }
+
+    /// Logs what became of an earlier version's data on this start, and
+    /// keeps a failure for the window.
+    fn carried(&mut self, carry: &migrate::CarryOver, ms: u64) {
+        let name = |p: &Path| p.file_name().map(|n| n.to_string_lossy().into_owned());
+        let entry = match carry {
+            migrate::CarryOver::Nothing => return,
+            migrate::CarryOver::Copied(from) => Entry::CarryOver {
+                from: name(from).unwrap_or_default(),
+                copied: true,
+                error: None,
+            },
+            migrate::CarryOver::Failed(from, err) => {
+                self.carry_over_error =
+                    Some(Msg::new("error.carryOver").with("detail", err.to_string()));
+                Entry::CarryOver {
+                    from: name(from).unwrap_or_default(),
+                    copied: false,
+                    error: Some(format!("{:?}", err.kind())),
+                }
+            }
+        };
+        self.note(ms, entry);
     }
 
     fn note(&mut self, ms: u64, entry: Entry) {
@@ -630,6 +661,7 @@ impl App {
                 && self.other_mode.is_none(),
             recording: self.recorder.status(&self.store.settings.recording),
             language: self.store.settings.language.clone(),
+            carry_over_error: self.carry_over_error.clone(),
         }
     }
 
@@ -1252,16 +1284,16 @@ async fn poll(handle: AppHandle) {
 pub fn run() {
     // Before the plugins start, so the window state is read from the data
     // carried over. The data folder is named after the app, not the
-    // identifier (migrate.rs).
+    // identifier (migrate.rs); tauri.conf.json points Tauri's app config
+    // and data folders at it too. When the copy fails, the run uses the
+    // old folder and says so (`App::carried`).
     let base = dirs::data_dir().expect("no data directory for this user");
-    let (data_dir, copied) = migrate::data_dir(&base);
-    match copied {
-        Ok(Some(old)) => eprintln!("copied data from {}", old.display()),
-        Ok(None) => {}
-        Err(err) => eprintln!("could not copy old data to {} ({err})", data_dir.display()),
+    let (data_dir, carry) = migrate::data_dir(&base);
+    if let migrate::CarryOver::Failed(old, err) = &carry {
+        eprintln!("could not copy data from {} ({err})", old.display());
     }
-    // The window state plugin writes into this folder but only creates the
-    // identifier's, so a first start that saves nothing else still keeps it.
+    // The window state plugin writes into this folder but creates only
+    // Tauri's config folder, which is it only when the copy did not fail.
     if let Err(err) = std::fs::create_dir_all(&data_dir) {
         eprintln!("could not create {} ({err})", data_dir.display());
     }
@@ -1271,8 +1303,8 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         // Saves the window as it was on closing; it is restored (and checked
         // to fit a screen) in setup below, not as the plugin would. The
-        // plugin joins the name to the identifier's folder, which keeps an
-        // absolute path as it is.
+        // plugin joins the name to Tauri's config folder, which keeps an
+        // absolute path as it is: the old folder when the copy failed.
         .plugin(
             tauri_plugin_window_state::Builder::default()
                 .with_filename(window_state.to_string_lossy())
@@ -1284,9 +1316,15 @@ pub fn run() {
             if let Some(window) = app.get_webview_window("main") {
                 placement::place(&window)?;
             }
+            // appDirectoriesOverride and `dirs` name the same folder.
+            debug_assert_eq!(
+                app.path().app_data_dir().ok(),
+                Some(base.join(migrate::DATA_DIR_NAME))
+            );
             let path = data_dir.join("store.json");
             let recordings = review::recordings_dir(app.handle());
-            let state = App::new(path, recordings);
+            let mut state = App::new(path, recordings);
+            state.carried(&carry, now_ms());
             let changes = state.recorder.changes();
             app.manage(Mutex::new(state));
             app.manage(Mutex::new(review::ReviewState::new(changes)));
@@ -1571,6 +1609,40 @@ mod tests {
             serde_json::json!(["starting_gold"])
         );
         assert_eq!(find("poll").unwrap()["gold"], 500.0);
+    }
+
+    #[test]
+    fn a_failed_carry_over_is_logged_without_its_path_and_shown() {
+        let mut app = app("carry-over");
+        let from = PathBuf::from("/Users/someone/AppData/dev.kumewata.junglelap");
+        let err = std::io::Error::new(std::io::ErrorKind::StorageFull, "disk full");
+        app.carried(&migrate::CarryOver::Failed(from, err), 1);
+
+        assert_eq!(
+            app.snapshot().carry_over_error.map(|m| m.key),
+            Some("error.carryOver")
+        );
+        let text = std::fs::read_dir(app.path.with_file_name(diag::DIR))
+            .unwrap()
+            .flatten()
+            .map(|e| std::fs::read_to_string(e.path()).unwrap())
+            .collect::<String>();
+        let line = text
+            .lines()
+            .find(|l| l.contains("carry_over"))
+            .expect("a carry_over line");
+        let line: serde_json::Value = serde_json::from_str(line).unwrap();
+        assert_eq!(line["from"], "dev.kumewata.junglelap");
+        assert_eq!(line["copied"], false);
+        assert_eq!(line["error"], "StorageFull");
+        assert!(!text.contains("someone"), "{text}");
+    }
+
+    #[test]
+    fn nothing_to_carry_over_logs_nothing() {
+        let mut app = app("carry-nothing");
+        app.carried(&migrate::CarryOver::Nothing, 1);
+        assert!(app.snapshot().carry_over_error.is_none());
     }
 
     #[test]

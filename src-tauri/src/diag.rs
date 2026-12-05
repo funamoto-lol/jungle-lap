@@ -66,6 +66,15 @@ pub enum Entry {
     Start {
         version: &'static str,
     },
+    /// The data of an earlier version was copied into the data folder, or
+    /// copying it failed and the run uses the old folder (`migrate.rs`).
+    /// `from` is the old folder's name only, never its path (the user's
+    /// name is in it); `error` is the kind of the OS's error.
+    CarryOver {
+        from: String,
+        copied: bool,
+        error: Option<String>,
+    },
     /// A practice-tool poll: the values the tracker read. `tick` is the
     /// recording clock (`capture::ticks_now`), as in a recording's timeline.
     Poll {

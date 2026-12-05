@@ -8,6 +8,7 @@ League of Legends のジャングルのフルクリアをキャンプごとの�
 使う人向けの紹介ページ（画面、入れ方、使い方）は <https://jungle-lap.funamoto.lol/> にある（英語は `/en/`）。
 画面は日本語と英語で、既定は OS の言語に合わせる（日本語でなければ英語）。英語の README（[README.en.md](README.en.md)）は使う人向けの節だけを訳してある。
 旧名は Jungle Clear である。
+履歴の PR 番号 `#27`〜`#67` は、このリポジトリへ移す前のリポジトリの PR を指す。
 仕様はオーナーの Claude Docs「LoLジャングル フルクリア練習アプリ 仕様」にある。
 画面の作り方と、機能の PR で見る UI/UX の項目は [DESIGN.md](DESIGN.md) にある。
 
@@ -54,8 +55,9 @@ Jungle Lap isn't endorsed by Riot Games and doesn't reflect the views or opinion
 4. インストーラの指示どおりに進める。管理者権限は要らず、自分のユーザーにだけ入る。
 5. スタートメニューの「Jungle Lap」から起動し、練習ツールでゲームに入る。
 
-- 新しい版は、新しい setup.exe を同じ手順で入れ直す（自動更新はまだない）。記録したデータは残る（0.2.0 からは下の「[データの場所の引き継ぎ](#データの場所の引き継ぎ)」）。
+- 新しい版は、新しい setup.exe を同じ手順で入れ直す（自動更新はまだない）。記録したデータは残る（0.2.0 からは下の「[データの場所の引き継ぎ](#データの場所の引き継ぎ)」）。インストーラが「入れ直す前に古い版を消す」ときに古い版のアンインストーラが出たら、「アプリデータを削除」にはチェックしない（チェックすると引き継ぐ前のデータが消える）。
 - 消すときは、Windows の「設定 → アプリ → インストールされているアプリ」から Jungle Lap をアンインストールする。アンインストーラに「アプリデータを削除」が出てチェックした場合は、記録したデータ（`%APPDATA%\Jungle Lap\`）も消える。録画（ビデオフォルダの `Jungle Lap`）は消えない。
+- Windows 11 の「スマート アプリ コントロール」が有効な PC では、署名のないアプリは止められて実行できないことがある。
 
 ### データの場所の引き継ぎ
 
@@ -67,10 +69,11 @@ Jungle Lap isn't endorsed by Riot Games and doesn't reflect the views or opinion
 2. `%APPDATA%\dev.kumewata.jungleclear\`（旧名 Jungle Clear）
 
 古いフォルダは消さない。
+`store.json` は一時ファイルにコピーしてから名前を変えるので、途中で切れたコピーが引き継ぎ済みと見なされることはない。
+コピーに失敗したとき（ディスクの空きがない、ほかのアプリがファイルを開いているなど）は、その回は古いフォルダをそのまま使い、画面の上の帯で知らせ、診断の記録に `carry_over` を残す。新しいフォルダに `store.json` を作らないので、次の起動でまたコピーを試す。
 コピーは新しいフォルダに `store.json` がないときだけ行うので、0.3.0 を一度起動したあとに古い版で記録したものは移らない。
 0.2.0 の古いフォルダは、Jungle Lap をアンインストールするときに「アプリデータを削除」にチェックすると一緒に消える。要らなければ手で消してもよい。
 表の「内訳を出す」の開閉の状態は WebView の保存領域にあり、引き継がない（1 回押し直せば戻る）。
-- Windows 11 の「スマート アプリ コントロール」が有効な PC では、署名のないアプリは止められて実行できないことがある。
 
 ### Jungle Clear（旧名）からの入れ替え
 
@@ -328,8 +331,9 @@ Windows 11 には WebView2 が入っているので、インストーラを実�
 データファイルの場所は、Mac が `~/Library/Application Support/Jungle Lap/store.json`、Windows が `%APPDATA%\Jungle Lap\store.json` である。
 フォルダの名前はアプリの識別子（`tauri.conf.json` の `identifier`）ではなくアプリ名で決め、識別子を変えてもデータは動かない。
 ウィンドウの大きさと位置（`.window-state.json`）も同じフォルダに置く。
+`tauri.conf.json` の `app > appDirectoriesOverride` で、Tauri の config と data のフォルダも `$DATA/Jungle Lap` にしてあるので、プラグインが識別子の名前の空のフォルダを作ることもない。
 識別子の名前のフォルダに置くのは WebView のデータ（Windows は `%LOCALAPPDATA%\lol.funamoto.junglelap\EBWebView\`）だけである。
-ただし tauri-plugin-window-state が保存のたびに `%APPDATA%\lol.funamoto.junglelap\` を空のまま作る。
+`localData` は上書きしない（`$LOCALDATA/Jungle Lap` は既定の入れ先と同じフォルダで、WebView のデータが入れ先に混ざるため）。
 古い場所からのコピーは「[データの場所の引き継ぎ](#データの場所の引き継ぎ)」のとおりで、`tauri::Builder` を作る前に行う（`src-tauri/src/migrate.rs`）。
 
 ### 診断の記録の形（開発者向け）
@@ -342,7 +346,7 @@ Windows 11 には WebView2 が入っているので、インストーラを実�
 - `poll_failed`：失敗の種類（`connect`・`timeout`・`status`・`request`・`not_ready`・`missing`）。続く失敗は、最初、種類が変わったとき、切断とみなした 8 回目だけを書く。`other_mode` はモードが変わったときだけ書く。
 - `tracker`：tracker の判断（`event` が `reset`・`trial_start`・`trial_end`・`trial_rerouted`・`hit`・`kill`・`kill_before_spawn`・`undo`）。`Tracker::take_events` で取り出す。`trial_end` の `has_kills` は撃破が 1 つ以上あったかで、保存したかどうかではない（保存しなかった試行は `trial_discarded` で分かる）。
 - `skip`：次のリセットまで保存しない状態（`App::skip`）の切り替わりと理由。`trial_discarded` はそのため保存しなかった試行。
-- `route`・`record_trials`・`recording`・`language`：画面の操作。`start`：アプリの起動と版。`clock`：UTC との時差（分）。起動後に最初に分かったときと、変わったときに書く。
+- `route`・`record_trials`・`recording`・`language`：画面の操作。`start`：アプリの起動と版。`carry_over`：前の版のデータを引き継いだか（`from` は古いフォルダの名前だけ、`copied`、失敗したときの `error` は OS のエラーの種類）。`clock`：UTC との時差（分）。起動後に最初に分かったときと、変わったときに書く。
 - 個人情報を入れないため、行は数値と id と列挙の名前だけでできている（`Entry`）。ゲームから読んだ文字列は、モード名のほかは書かない。
 - 書き出しで読めなかった日のファイルは zip に入れず、`about.json` の `missing_days` に日付を並べる。
 

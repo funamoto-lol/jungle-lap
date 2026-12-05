@@ -129,6 +129,8 @@ type Snapshot = {
   recording: RecordStatus;
   /** The language chosen in the settings; null follows the OS. */
   language: string | null;
+  /** Why the earlier version's data could not be carried over on this start. */
+  carry_over_error: BackendMessage | null;
 };
 /** Recording of the game window, as `RecordStatus` in src-tauri/src/capture/mod.rs. */
 type RecordStatus = {
@@ -316,10 +318,23 @@ function applyLanguage(code: string) {
   window.dispatchEvent(new CustomEvent("language-changed", { detail: { code } }));
 }
 
+/** Whether the band has said the carry-over failed; it says so once a run. */
+let carryOverSaid = false;
+
+/** Says in the page's band, once, that the earlier version's data was not carried over. */
+function sayCarryOver(s: Snapshot) {
+  if (carryOverSaid || !s.carry_over_error) return;
+  carryOverSaid = true;
+  const band = $("error");
+  band.querySelector(".error-text")!.textContent = messageText(s.carry_over_error);
+  band.hidden = false;
+}
+
 function render(s: Snapshot) {
   latest = s;
   applyLanguage(resolveLanguage(s.language, navigator.languages ?? [navigator.language]));
   renderLanguagePicker(s.language);
+  sayCarryOver(s);
   const otherMode = s.other_mode !== null;
   const practice = s.connected && !otherMode;
   const trialsOff = !s.record_trials;

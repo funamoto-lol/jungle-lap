@@ -48,9 +48,12 @@ FunctionEnd
   ${EndIf}
 !macroend
 
+; The taskbar pin is a shortcut of its own, which Tauri never touches: with
+; the old ID left on it, the running app would show as a second icon.
 !macro NSIS_HOOK_POSTINSTALL
   !insertmacro JungleLapStampShortcut "$SMPROGRAMS\${PRODUCTNAME}.lnk"
   !insertmacro JungleLapStampShortcut "$DESKTOP\${PRODUCTNAME}.lnk"
+  !insertmacro JungleLapStampShortcut "$APPDATA\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\${PRODUCTNAME}.lnk"
 !macroend
 
 ; "Delete the application data" removes $APPDATA\${BUNDLEID} and
