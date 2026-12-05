@@ -795,7 +795,7 @@ const messages: Record<Key, Message> = {
         <ul>
           <li>It never writes to the game or automates input. It only reads your own numbers from the Live Client Data API that the game serves on your PC.</li>
           <li>It tracks only in Practice Tool. What it saves stays on this PC and is never sent anywhere. Reference videos play through YouTube's embed.</li>
-          <li>MIT license. The source is on GitHub at kumewata/jungle-lap.</li>
+          <li>MIT license. The source is on GitHub at funamoto-lol/jungle-lap.</li>
           <li>Switch the language with <b>Language</b> at the very bottom of the page (your system language by default).</li>
         </ul>`,
 };

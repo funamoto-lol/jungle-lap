@@ -795,7 +795,7 @@ const messages = {
         <ul>
           <li>ゲームには書き込まず、入力も自動化しない。読むのは、ゲームが自分の PC に公開する Live Client Data API の自分の数値だけである。</li>
           <li>記録は練習ツールのときだけ行う。記録したデータはこの PC の中にだけ保存し、外へは送らない。お手本の動画は YouTube の埋め込みで再生する。</li>
-          <li>ライセンスは MIT。ソースコードは GitHub の kumewata/jungle-lap にある。</li>
+          <li>ライセンスは MIT。ソースコードは GitHub の funamoto-lol/jungle-lap にある。</li>
           <li>画面の言語は、ページの一番下の「言語」で切り替えられる（既定は OS の言語）。</li>
         </ul>`,
 } satisfies Record<string, Message>;
