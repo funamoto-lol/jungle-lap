@@ -1,5 +1,5 @@
 // The stats section: per-camp personal best, mean and spread of the route's trials.
-import { decimal, t, type Key } from "./i18n/index.ts";
+import { decimal, t, type PlainKey } from "./i18n/index.ts";
 import { type Camp, campLabel, cellSeconds, clock, delta, duration, escapeAttr, tile, tileRow } from "./splits.ts";
 
 // Mirrors the Rust types in src-tauri/src/stats.rs.
@@ -183,8 +183,8 @@ export function statsBody(stats: Stats, filter: StatsFilter): string {
       </tr>`;
     })
     .join("");
-  const title = (key: Key) => ` title="${escapeAttr(t(key))}"`;
-  const refHead = (titleKey: Key, label: Key) => (hasRef ? `<th${title(titleKey)}>${t(label)}</th>` : "");
+  const title = (key: PlainKey) => ` title="${escapeAttr(t(key))}"`;
+  const refHead = (titleKey: PlainKey, label: PlainKey) => (hasRef ? `<th${title(titleKey)}>${t(label)}</th>` : "");
   return `${totalTiles(stats.rows, hasRef)}${variableLine(stats)}${countLine(stats, filter)}<div class="table-scroll"><table class="stats">
     <thead><tr>
       <th rowspan="2" class="camp">${t("col.camp")}</th>

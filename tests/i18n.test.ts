@@ -49,23 +49,174 @@ test("texts used in attributes have no straight double quote", () => {
   }
 });
 
-/** The backend's message keys: string literals "error.…" in src-tauri/src, outside the tests. */
-function backendKeys(): string[] {
+/** Production Rust sources under src-tauri/src, excluding test-only modules and `mod tests`. */
+function backendSources(): { file: string; source: string }[] {
   const dir = join(root, "src-tauri", "src");
-  const files = readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".rs"));
+  const testOnly = new Set(["modeltest.rs", join("capture", "fake.rs")]);
+  const files = readdirSync(dir, { recursive: true, encoding: "utf8" }).filter(
+    (f) => f.endsWith(".rs") && !testOnly.has(f),
+  );
+  return files.map((file) => ({
+    file,
+    // Strip only the unit-test module, not top-of-file `#[cfg(test)] mod ...;` declarations.
+    source: readFileSync(join(dir, file), "utf8").split(/#\[cfg\(test\)\]\s*mod\s+tests\b/)[0],
+  }));
+}
+
+/** The backend's message keys: string literals "error.…" in production Rust sources. */
+function backendKeys(): string[] {
   const found = new Set<string>();
-  for (const file of files) {
-    const source = readFileSync(join(dir, file), "utf8").split("#[cfg(test)]")[0];
+  for (const { source } of backendSources()) {
     for (const m of source.matchAll(/"(error\.[A-Za-z.]+)"/g)) found.add(m[1]);
   }
   return [...found].sort();
 }
 
+/** Frontend TypeScript sources under src/ (outside src/i18n/). */
+function frontendSources(): string {
+  const dir = join(root, "src");
+  return readdirSync(dir, { encoding: "utf8" })
+    .filter((f) => f.endsWith(".ts"))
+    .map((f) => readFileSync(join(dir, f), "utf8"))
+    .join("\n");
+}
+
+/** Commands whose failures are formatted by `errorMessage()` (and need `action.<cmd>`). */
+function errorBandCommands(): string[] {
+  const src = frontendSources();
+  const found = new Set<string>();
+  for (const m of src.matchAll(/\b(?:call|errorMessage)(?:<[^>]*>)?\(\s*"([^"]+)"/g)) found.add(m[1]);
+  return [...found].sort();
+}
+
 test("every message key the backend sends is in the dictionaries", () => {
   const sent = backendKeys();
-  // The scan finds the keys at all (a moved source would make this pass vacuously).
-  assert.ok(sent.includes("error.trialNotFound") && sent.includes("error.capture.gpu"), sent.join(" "));
-  assert.deepEqual(sent.filter((key) => !hasKey(key)), []);
+  // Non-vacuous check across every crate layer: store.rs, capture/win.rs, lib.rs, capture/mod.rs.
+  for (const probe of ["error.trialNotFound", "error.capture.gpu", "error.carryOver", "error.recordFolder"]) {
+    assert.ok(sent.includes(probe), `backendKeys() missed ${probe}; check #[cfg(test)] stripping`);
+  }
+  assert.deepEqual(
+    sent.filter((key) => !hasKey(key)),
+    [],
+    "add missing backend error keys to src/i18n/ja.ts and every language dictionary",
+  );
+});
+
+/** Extracts the parameter names from chained `.with("name", …)` calls starting at `pos`. */
+function withParamNames(source: string, pos: number): string[] {
+  const out: string[] = [];
+  let i = pos;
+  while (true) {
+    const m = /^\s*\.with\(\s*"([^"]+)"\s*,/.exec(source.slice(i));
+    if (!m) break;
+    out.push(m[1]);
+    // Advance past the opening `(` of `.with(` until its matching `)`.
+    i += source.slice(i).indexOf("(") + 1;
+    let depth = 1;
+    while (i < source.length && depth > 0) {
+      if (source[i] === "(") depth++;
+      else if (source[i] === ")") depth--;
+      i++;
+    }
+  }
+  return out.sort();
+}
+
+test("backend Msg::new().with() parameter names match the dictionary placeholders", () => {
+  const checked: string[] = [];
+  const mismatches: string[] = [];
+  for (const { file, source } of backendSources()) {
+    for (const m of source.matchAll(/Msg::new\(\s*"(error\.[A-Za-z.]+)"\s*\)/g)) {
+      const key = m[1];
+      const supplied = withParamNames(source, m.index! + m[0].length);
+      const message = ja.messages[key as keyof typeof ja.messages];
+      if (!message) continue;
+      const expected = [...new Set(names(texts(message)[0]))].sort();
+      checked.push(key);
+      // `messageText` appends `detail` via `error.detail` even when the template omits `{detail}`.
+      const missing = expected.filter((p) => !supplied.includes(p));
+      const extra = supplied.filter((p) => p !== "detail" && !expected.includes(p));
+      if (missing.length || extra.length) {
+        mismatches.push(`${file} ${key}: missing [${missing.join(", ")}], extra [${extra.join(", ")}]`);
+      }
+    }
+  }
+  for (const probe of ["error.badClock", "error.recordFolder", "error.rerouteTooManyKills"]) {
+    assert.ok(checked.includes(probe), `Msg parameter scan missed ${probe}`);
+  }
+  assert.deepEqual(mismatches, [], "align Rust Msg::new().with() names with src/i18n/ja.ts placeholders");
+});
+
+test("every data-i18n attribute in index.html exists and supplies its placeholders", () => {
+  const html = readFileSync(join(root, "index.html"), "utf8");
+  const missing: string[] = [];
+  const badArgs: string[] = [];
+  let count = 0;
+
+  for (const m of html.matchAll(/data-i18n(?:-(?:html|title|placeholder|aria-label))?="([^"]+)"/g)) {
+    count++;
+    if (!(m[1] in ja.messages)) missing.push(m[1]);
+  }
+  for (const tag of html.matchAll(/<[^>]+data-i18n(?:-(?:html|title|placeholder|aria-label))?="[^"]+"[^>]*>/g)) {
+    const raw = tag[0];
+    const argsRaw = raw.match(/data-i18n-args='([^']+)'|data-i18n-args="([^"]+)"/);
+    let argKeys: string[] = [];
+    if (argsRaw) {
+      const parsed = JSON.parse(argsRaw[1] ?? argsRaw[2]) as Record<string, unknown>;
+      argKeys = Object.keys(parsed).sort();
+    }
+    const textKey = raw.match(/\bdata-i18n="([^"]+)"/)?.[1];
+    if (textKey && textKey in ja.messages) {
+      const want = [...new Set(names(texts(ja.messages[textKey as keyof typeof ja.messages])[0]))].sort();
+      if (JSON.stringify(argKeys) !== JSON.stringify(want)) {
+        badArgs.push(`${textKey}: expected [${want.join(", ")}], got [${argKeys.join(", ")}]`);
+      }
+    }
+    for (const attr of raw.matchAll(/data-i18n-(?:html|title|placeholder|aria-label)="([^"]+)"/g)) {
+      const key = attr[1];
+      if (!(key in ja.messages)) continue;
+      const want = [...new Set(names(texts(ja.messages[key as keyof typeof ja.messages])[0]))];
+      if (want.length) badArgs.push(`${key} (used without args) expects [${want.join(", ")}]`);
+    }
+  }
+
+  assert.ok(count > 50, "the scan finds index.html data-i18n attributes");
+  assert.deepEqual(missing, [], "add missing index.html keys to src/i18n/ja.ts");
+  assert.deepEqual(badArgs, [], "match index.html data-i18n-args with src/i18n/ja.ts placeholders");
+});
+
+test("every command routed through errorMessage() has an action.<cmd> translation", () => {
+  const commands = errorBandCommands();
+  assert.ok(commands.includes("save_reference") && commands.includes("set_history_len"), commands.join(" "));
+  const missing = commands.filter((cmd) => !(`action.${cmd}` in ja.messages));
+  assert.deepEqual(missing, [], "add missing action.<command> entries to src/i18n/ja.ts and every language dictionary");
+});
+
+test("no unused keys remain in the dictionaries", () => {
+  const html = readFileSync(join(root, "index.html"), "utf8");
+  const src = frontendSources();
+  const sent = new Set(backendKeys());
+  const commands = new Set(errorBandCommands());
+  const dynamicKeys = new Set([
+    ...["blue", "gromp", "wolves", "raptors", "red", "krugs", "scuttle"].map((c) => `camp.${c}`),
+    ...["in_progress", "completed", "aborted"].map((s) => `trialStatus.${s}`),
+    ...["travel", "fight", "segment"].map((p) => `part.${p}`),
+    ...["red-6", "blue-6"].map((r) => `routeName.${r}`),
+    ...["travel", "fight"].map((p) => `loss.checks.${p}`),
+    ...["own_start", "ref_start", "leave", "previous_leave", "first"].map((g) => `gap.${g}`),
+    ...["mark", "hit", "manual"].flatMap((s) => [`source.${s}`, `source.${s}.title`]),
+    ...["history", "review"].map((w) => `trend.where.${w}`),
+    ...["travel", "fight", "segment"].map((p) => `review.watch.${p}`),
+    ...["kill", "start", "leave"].map((m) => `moment.${m}`),
+    "action.unknown",
+    ...[...commands].map((c) => `action.${c}`),
+    ...sent,
+  ]);
+  const corpus = `${html}\n${src}`;
+  const unused = keys.filter(
+    (key) => !dynamicKeys.has(key) && !corpus.includes(`"${key}"`) && !corpus.includes(`'${key}'`),
+  );
+  assert.deepEqual(unused, [], "remove unused keys from src/i18n/ja.ts and every language dictionary");
 });
 
 test("CSS shows no words, which would skip the dictionaries", () => {
