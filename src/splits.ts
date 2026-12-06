@@ -1,5 +1,5 @@
 // The split table, shared by the trial history and the recording review.
-import { decimal, format, hasKey, language, t, translate, type Key } from "./i18n/index.ts";
+import { decimal, format, hasKey, language, t, translate, type PlainKey } from "./i18n/index.ts";
 import { lossSecond, rowSeconds } from "./refvideo.ts";
 
 // Mirrors the Rust `SplitRow` in src-tauri/src/compare.rs.
@@ -426,7 +426,7 @@ export function splitTable<R extends SplitRow>(rows: R[], options: SplitTableOpt
     })
     .join("");
   const noRefStarts = hasRef && !refStarts ? `<p class="hint">${t("splits.noRefStarts")}</p>` : "";
-  const title = (key: Key) => ` title="${escapeHtml(t(key))}"`;
+  const title = (key: PlainKey) => ` title="${escapeHtml(t(key))}"`;
   return `${breakdownLine(rows, options.breakdown)}${lossLine(rows, options)}${noRefStarts}<div class="table-scroll"><table>
     <thead><tr>
       <th rowspan="2" class="camp">${t("col.camp")}</th>

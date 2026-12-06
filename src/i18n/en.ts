@@ -4,14 +4,13 @@
 import type { Language, Message } from "./types.ts";
 import type { Key } from "./ja.ts";
 
-const messages: Record<Key, Message> = {
+const messages = {
   // ── Separators ──
   "sep.item": " · ",
   "sep.list": ", ",
   "sep.arrow": " → ",
   "sep.slash": " / ",
   "sep.sentence": ". ",
-  "sep.range": "–",
   "punct.end": ".",
   "sep.names": ", ",
   "sep.between": " ",
@@ -30,7 +29,6 @@ const messages: Record<Key, Message> = {
   "common.optional": "optional",
   "date.unknown": "Date unknown",
   "unit.seconds": "{seconds}s",
-  "count.items": { one: "{count} run", other: "{count} runs" },
 
   // ── Camps, run states, kinds of time ──
   "camp.blue": "Blue Buff",
@@ -435,7 +433,6 @@ const messages: Record<Key, Message> = {
   "refVideo.error.other": "The video can't play (YouTube error {code}). Use ‘Open in browser’.",
 
   // ── References ──
-  "prep.title": "Prepare",
   "reference.section": "References",
   "reference.listTitle": "References for this route",
   "reference.listEmpty": "No reference for this route yet. Type the times below, or make one from a completed run.",
@@ -580,6 +577,8 @@ const messages: Record<Key, Message> = {
   "action.undo_split": "Couldn't undo the split",
   "action.set_trend_filter": "Couldn't change the trend filter",
   "action.set_stats_filter": "Couldn't change the stats filter",
+  "action.set_history_len": "Couldn't change how many runs are shown",
+  "action.get_snapshot": "Couldn't load the app state",
   "action.select_route": "Couldn't select the route",
   "action.select_reference": "Couldn't select the reference",
   "action.set_record_trials": "Couldn't switch tracking",
@@ -846,13 +845,15 @@ const messages: Record<Key, Message> = {
           For a bug such as a run that started at the wrong time or a missed kill, save a zip with <b>Export diagnostics</b> at the very bottom of the page, attach it to an issue on GitHub at funamoto-lol/jungle-lap, and say when it happened and what you did.
           The zip holds no summoner name or Riot ID, no names of routes or references, and no recordings. It leaves your PC only when you attach it yourself.
         </p>`,
-};
+} as const satisfies Record<Key, Message>;
+
+export type EnMessages = typeof messages;
 
 const en: Language = {
   code: "en",
   name: "English",
   locale: "en-US",
-  messages,
+  messages: { ...messages },
 };
 
 export default en;
