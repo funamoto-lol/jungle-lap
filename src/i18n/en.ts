@@ -54,6 +54,7 @@ const messages: Record<Key, Message> = {
 
   // ── Header ──
   "status.waiting": "Waiting for game",
+  "status.waiting.title": "Turns to Connected once you are in a Practice Tool game",
   "status.connected": "Connected",
   "status.trialsOff": "Tracking off",
   "status.otherMode": "Not Practice Tool",
@@ -70,6 +71,8 @@ const messages: Record<Key, Message> = {
   "record.unsupported": "Recording is Windows only",
   "record.recording": "Recording",
   "record.failed": "Can't record",
+  "record.awaiting": "Waiting for reset",
+  "record.awaiting.title": "Nothing is recorded until a run is tracked. Reset in Practice Tool and recording starts too",
   "mode.other": "Not tracking: this is not Practice Tool ({mode}). Runs are tracked only in Practice Tool.",
   "mode.trialsOff":
     "Tracking off: connected to Practice Tool, but runs are not saved or recorded. To track, check ‘Track’ at the top (tracking starts at the next reset).",
@@ -116,9 +119,13 @@ const messages: Record<Key, Message> = {
   "current.split": "Split now",
   "current.undo": "Undo last split",
   "current.paused.off": "Tracking off: runs are not saved or recorded.",
-  "current.paused.awaiting": "Tracking on: starts at the next reset. What runs now did not start at a reset (tracking was turned on or the app was opened mid-run, the route was changed, or the connection dropped), so it is not saved. A run cut off by a route change or a dropped connection was saved up to there.",
+  "current.paused.awaiting": "Reset the game time in Practice Tool and tracking starts from there. If you haven’t bought anything, buy one item before you reset. What runs now did not start at a reset (the app was opened or tracking turned on mid-game, the route was changed, or the connection dropped), so it is not saved. A run cut off by a route change or a dropped connection was saved up to there.",
+  "current.noReference": "No reference, so no deltas yet. After a full clear, use ‘Use this run as the reference’ and the next run shows them.",
+  "current.referenceNotSelected": "No reference chosen, so no deltas. Choose one under ‘Reference’ at the top.",
+  "current.makeReference": "Use this run as the reference",
+  "current.makeReference.title": "Makes a reference from this completed run’s kills, engages and champion, and selects it",
   "firstRun.title": "Getting started",
-  "firstRun.text": "Start a Practice Tool game and tracking begins. Make a reference to see how far ahead or behind you are.",
+  "firstRun.text": "Just clear once in Practice Tool and the run is tracked (keep the app open as you enter the game; if you were in one already, reset once). Choose the order you clear in ‘Route’ at the top. You can make a reference later.",
   "firstRun.action": "Make a reference",
 
   // ── Past runs ──
@@ -679,7 +686,7 @@ const messages: Record<Key, Message> = {
         <h4>Choose a route and a reference</h4>
         <ul>
           <li><strong>Route</strong>: choose it under <b>Route</b> at the top. The built-ins are <b>Red start, 6 camps</b> and <b>Blue start, 6 camps</b>. For another order, use <b>Make a route</b>: click the camps in order and save. A route of a single camp drills that camp.</li>
-          <li><strong>Reference</strong>: the times to compare against. Choose it under <b>Reference</b> at the top. Make one in the <b>References</b> section: type each camp's kill time in <b>Make a reference</b> (by hand, or with <b>Type while watching</b> below), or turn one of your completed runs into one with <b>Use a run as the reference</b>. Without a reference, the table shows no deltas. Edit or delete references with <b>Edit</b> and <b>Delete</b> in the list in the same section.</li>
+          <li><strong>Reference</strong>: the times to compare against. Choose it under <b>Reference</b> at the top. Make one in the <b>References</b> section: type each camp's kill time in <b>Make a reference</b> (by hand, or with <b>Type while watching</b> below), or turn one of your completed runs into one with <b>Use a run as the reference</b>. Without a reference, the table shows no deltas. Until you have one, <b>Use this run as the reference</b> also appears under the current run's table once it is a full clear. Edit or delete references with <b>Edit</b> and <b>Delete</b> in the list in the same section.</li>
           <li><strong>Champion</strong>: taken from the API when a run starts. Nothing to type. Optional for a reference.</li>
         </ul>
         <h4>Type a reference while watching its video</h4>
@@ -731,7 +738,7 @@ const messages: Record<Key, Message> = {
         </p>
         <ul>
           <li><strong>Turning it off mid-run</strong>: the run ends there as aborted, and recording stops.</li>
-          <li><strong>Turning it on mid-run</strong>: tracking and recording start at the next time reset, not right away. Until then <b>Current run</b> says it starts at the next reset. Turned on before a game, it tracks from the game start.</li>
+          <li><strong>Turning it on mid-run</strong>: tracking and recording start at the next time reset, not right away. Until then <b>Current run</b> tells you to reset the time in Practice Tool, and the recording pill says <b>Waiting for reset</b>. If you haven't bought anything, buy one item before you reset (a reset that changes nothing may go unnoticed). Turned on before a game, it tracks from the game start.</li>
           <li><strong>Choosing a route mid-run, or a dropped connection</strong>: if you choose another route after a camp is down, or the connection to the game drops and comes back in the same game, the run so far ends there and is kept, and tracking resumes at the next time reset. After a dropped connection, nothing is tracked until the app sees a reset. Opening the app in the middle of a game also waits for the next time reset. Saved runs are always timed from a reset. Before the first kill, choosing a route only changes the route of the run.</li>
         </ul>
         <h4>Pre-spawn kills left out</h4>

@@ -31,6 +31,7 @@ import { carryOverNotice } from "./carryover";
 import { HISTORY_PAGE, historyPager, lengthToShow } from "./historypage";
 import { STATE_CHANGED, type StateChanged, readsRecorded } from "./statechanged";
 import { saveThenReset } from "./form";
+import { currentView, recordPill, statusTitle } from "./currentview";
 import { type BackendMessage, type Field, errorMessage, errorParts, messageText } from "./errors";
 import { setLanguage, t, translatePage } from "./i18n";
 import { LANGUAGES, detectLanguage, findLanguage, resolveLanguage } from "./i18n/languages";
@@ -262,11 +263,17 @@ function showAnchorLabel() {
 }
 
 /** 「はじめに」 in place of the current trial on first use (DESIGN.md「節の並び」). */
+// Riding a lap comes first, so the reference is a plain button, not the primary one.
 function firstRunHtml(): string {
   return `<div class="first-run">
   <p><strong>${t("firstRun.title")}</strong>${t("sep.lead")}${t("firstRun.text")}</p>
-  <a class="button primary" href="#reference-form-title">${t("firstRun.action")}</a>
+  <a class="button" href="#reference-form-title">${t("firstRun.action")}</a>
 </div>`;
+}
+
+/** 「この試行をお手本にする」 under a completed current trial, while no reference is chosen. */
+function makeReferenceHtml(trialId: number): string {
+  return `<div class="actions make-reference"><button type="button" class="primary" data-make-reference="${trialId}" title="${escapeAttr(t("current.makeReference.title"))}">${t("current.makeReference")}</button></div>`;
 }
 
 /** History entries the user expanded; the list is rebuilt on every snapshot. */
@@ -330,6 +337,7 @@ function render(s: Snapshot) {
   const practice = s.connected && !otherMode;
   const trialsOff = !s.record_trials;
   $("status").textContent = t(otherMode ? "status.otherMode" : s.connected ? (trialsOff ? "status.trialsOff" : "status.connected") : "status.waiting");
+  $("status").title = statusTitle(s.connected, otherMode);
   $("status").classList.toggle("connected", practice && !trialsOff);
   $("status").classList.toggle("other-mode", otherMode);
   $("status").classList.toggle("trials-off", practice && trialsOff);
@@ -343,7 +351,7 @@ function render(s: Snapshot) {
   notice.classList.toggle("trials-off", !otherMode && practice && trialsOff);
   $("clock").textContent = clock(s.trial_time);
   $<HTMLInputElement>("trials-enabled").checked = s.record_trials;
-  renderRecording(s.recording, s.record_trials);
+  renderRecording(s.recording, s.record_trials, s.awaiting_reset);
   $<HTMLButtonElement>("split").disabled = s.current === null;
   $<HTMLButtonElement>("undo").disabled = s.current === null;
 
@@ -362,23 +370,37 @@ function render(s: Snapshot) {
   $("trial-title").innerHTML = current
     ? `${escapeHtml(t("current.titleWith", { status: statusLabel(current.status), kills: keptKills(current), camps: s.route.camps.length }))} <span class="current-delta">${deltaSummary(current.rows)}</span>`
     : escapeHtml(t(trialsOff ? "current.titleOff" : "current.title"));
-  const paused = trialsOff ? t("current.paused.off") : s.awaiting_reset ? t("current.paused.awaiting") : null;
   // The first time (no trial and no reference on this route) the place of the
   // current trial says what to do first; it goes as soon as a trial starts.
-  const firstRun = !paused && current === null && s.history.length === 0 && s.references.length === 0;
+  const view = currentView({
+    recordTrials: s.record_trials,
+    awaitingReset: s.awaiting_reset,
+    current,
+    historyCount: s.history.length,
+    referenceCount: s.references.length,
+    referenceSelected: selected !== null,
+  });
   // The split buttons do nothing without a trial; on first use they would
   // only crowd the one thing to do next.
-  $("current-actions").hidden = firstRun;
-  $("current").innerHTML = paused
-    ? `<p class="trials-paused">${paused}</p>`
-    : firstRun
-      ? firstRunHtml()
-      : splitTable(current?.rows ?? routeRows(s.route.camps, selected), {
-          loss: current?.loss,
-          breakdown: current?.breakdown,
-          refVideo,
-          ownVideo: current ? ownVideo(current) : undefined,
-        });
+  $("current-actions").hidden = view.kind === "firstRun";
+  const currentHtml =
+    view.kind === "paused"
+      ? `<p class="trials-paused">${view.text}</p>`
+      : view.kind === "firstRun"
+        ? firstRunHtml()
+        : `${view.note ? `<p class="hint no-reference">${escapeHtml(view.note)}</p>` : ""}${splitTable(current?.rows ?? routeRows(s.route.camps, selected), {
+            loss: current?.loss,
+            breakdown: current?.breakdown,
+            refVideo,
+            ownVideo: current ? ownVideo(current) : undefined,
+          })}${view.makeReference && current ? makeReferenceHtml(current.id) : ""}`;
+  // Snapshots come several times a second: rewriting the same HTML would
+  // swap 「この試行をお手本にする」 under a press, which then clicks nothing.
+  const currentEl = $("current");
+  if (currentEl.dataset.key !== currentHtml) {
+    currentEl.innerHTML = currentHtml;
+    currentEl.dataset.key = currentHtml;
+  }
 
   const historyHtml = s.history.length
     ? s.history
@@ -599,7 +621,7 @@ function renderReviewInHistory() {
  * The header's recording switch and what the recorder is doing. Without
  * trials nothing is recorded, so the switch is greyed out but keeps its value.
  */
-function renderRecording(r: RecordStatus, trials: boolean) {
+function renderRecording(r: RecordStatus, trials: boolean, awaiting: boolean) {
   const toggle = $<HTMLInputElement>("record-enabled");
   toggle.checked = r.enabled;
   toggle.disabled = !r.supported || !trials;
@@ -607,13 +629,14 @@ function renderRecording(r: RecordStatus, trials: boolean) {
   $("record-label").title = t(trials ? "header.record.title" : "header.record.titleOff");
   const status = $("record-status");
   const error = r.error ? messageText(r.error) : "";
-  const failed = r.supported && !r.recording && r.enabled && trials && !!r.error;
-  const text = !r.supported ? t("record.unsupported") : r.recording ? t("record.recording") : failed ? t("record.failed") : "";
-  status.textContent = text;
-  status.title = error;
-  status.hidden = text === "";
-  status.classList.toggle("recording", r.recording !== null);
+  const pill = recordPill(r, trials, awaiting, error);
+  const failed = pill.kind === "failed";
+  status.textContent = pill.text;
+  status.title = pill.title;
+  status.hidden = pill.text === "";
+  status.classList.toggle("recording", pill.kind === "recording");
   status.classList.toggle("failed", failed);
+  status.classList.toggle("awaiting", pill.kind === "awaiting");
   // The reason is written out next to the pill, not only in the tooltip.
   const reason = $("record-reason");
   reason.textContent = failed ? error : "";
@@ -1071,7 +1094,10 @@ window.addEventListener("DOMContentLoaded", async () => {
   });
   $("current").addEventListener("click", (e) => {
     const at = ownVideoRequest(e.target);
-    if (at) review(at);
+    if (at) return review(at);
+    // The same command as 準備's 「この試行をお手本にする」, with the default name.
+    const make = (e.target as HTMLElement).closest<HTMLElement>("button[data-make-reference]");
+    if (make) void call("reference_from_trial", { trialId: Number(make.dataset.makeReference), name: t("reference.defaultName") });
   });
   installTrialEdit({
     trial: (id) => latest?.history.find((trial) => trial.id === id),

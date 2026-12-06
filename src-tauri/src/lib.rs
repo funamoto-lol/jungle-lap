@@ -769,6 +769,26 @@ impl App {
         self.save();
     }
 
+    /// Makes a reference from a completed trial and selects it: one of the
+    /// history, or the running one once completed (it is saved by then).
+    fn reference_from_trial(&mut self, trial_id: u64, name: &str) -> Result<(), Msg> {
+        let trial = self
+            .store
+            .trials
+            .iter()
+            .find(|t| t.id == trial_id)
+            .ok_or("error.trialNotFound")?;
+        let camps = self.store.route(&trial.route_id).map(|r| r.camps);
+        if camps.is_some_and(|c| trial.spawned_kills(&c) < trial.kills.len()) {
+            return Err("error.referenceEarlyKill".into());
+        }
+        let reference = trial
+            .to_reference(self.new_id("ref"), reference_name(name))
+            .ok_or("error.referenceNotCompleted")?;
+        self.add_reference(reference);
+        Ok(())
+    }
+
     /// Saves a typed-in reference for the active route and selects it.
     fn save_reference(&mut self, form: &ReferenceForm) -> Result<(), FormError> {
         let route = self.store.active_route();
@@ -1295,23 +1315,7 @@ fn save_reference(app: Shared, form: ReferenceForm) -> Result<Snapshot, FormErro
 /// Turns a completed trial into a reference for its route and selects it.
 #[tauri::command]
 fn reference_from_trial(app: Shared, trial_id: u64, name: String) -> Result<Snapshot, Msg> {
-    with_app(&app, |a| {
-        let trial = a
-            .store
-            .trials
-            .iter()
-            .find(|t| t.id == trial_id)
-            .ok_or("error.trialNotFound")?;
-        let camps = a.store.route(&trial.route_id).map(|r| r.camps);
-        if camps.is_some_and(|c| trial.spawned_kills(&c) < trial.kills.len()) {
-            return Err("error.referenceEarlyKill".into());
-        }
-        let reference = trial
-            .to_reference(a.new_id("ref"), reference_name(&name))
-            .ok_or("error.referenceNotCompleted")?;
-        a.add_reference(reference);
-        Ok(())
-    })
+    with_app(&app, |a| a.reference_from_trial(trial_id, &name))
 }
 
 /// Overwrites a saved reference with the form and selects it; its id and
@@ -2047,6 +2051,45 @@ mod tests {
             Some(model::TrialStatus::Completed)
         );
         assert_eq!(told(&mut app), Some((true, false, false, false)));
+    }
+
+    /// 「この試行をお手本にする」 under the current trial: the running trial,
+    /// completed and not yet closed by a reset, becomes the selected reference.
+    #[test]
+    fn the_running_trial_once_completed_becomes_the_reference() {
+        let mut app = app("current-to-reference");
+        let first = app.store.active_route().camps[0];
+        let route = Route {
+            id: "custom-one".into(),
+            name: "one".into(),
+            camps: vec![first],
+            builtin: false,
+        };
+        app.store.routes.push(route.clone());
+        app.select_route(route);
+        let samples = one_kill();
+        let (last, before) = samples.split_last().unwrap();
+        for &s in before {
+            app.observe(practice(s), 1, 0);
+        }
+        // Still running, its camp not counted yet: not a reference.
+        let id = app.tracker.current().map(|t| t.id).unwrap();
+        assert!(app.reference_from_trial(id, "").is_err());
+        assert!(app.store.references.is_empty());
+        app.observe(practice(*last), 1, 0);
+        assert_eq!(
+            app.tracker.current().map(|t| (t.id, t.status)),
+            Some((id, model::TrialStatus::Completed))
+        );
+        app.reference_from_trial(id, "").unwrap();
+        let reference = app.store.references.last().unwrap();
+        assert_eq!(
+            app.store.selected_reference.as_deref(),
+            Some(reference.id.as_str())
+        );
+        assert_eq!(reference.name, "お手本");
+        assert_eq!(reference.route_id, "custom-one");
+        assert_eq!(reference.kills.len(), 1);
     }
 
     #[test]
