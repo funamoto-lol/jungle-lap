@@ -24,6 +24,7 @@ import { missingRecordingText, recordingText } from "./reviewtext";
 import { format, language, t } from "./i18n";
 import { type ReviewRequest, refreshRecorded, setReviewingRecording } from "./ownvideo";
 import { type ReviewRecording, ReviewVideo, recordingClosed, videoUrl } from "./reviewvideo";
+import { STATE_CHANGED, type StateChanged, reviewReads } from "./statechanged";
 
 // Reviewing a trial on its recording. Mirrors src-tauri/src/review.rs.
 type MarkKind = "attack_start" | "leave_start";
@@ -492,40 +493,32 @@ async function openFromHistory({ trialId, at, scroll = true }: ReviewRequest) {
   if (seconds !== null) seek(seconds);
 }
 
-// What `onSnapshot` reads of the snapshot (src/main.ts has all of it).
-type SnapshotPart = {
-  references: unknown;
-  reference_id: string | null;
-  route: { id: string };
-  current: { id: number; status: string } | null;
-  history: { id: number }[];
-  recording: { recording: string | null };
-};
-
-// The split columns compare against the selected reference, so follow its changes.
-let referencesKey: string | null = null;
-// The list follows the header's route, and takes a trial as soon as it ends,
-// to review it right after the run.
-let trialsKey: string | null = null;
-// The closed recording being read again, so later snapshots do not ask twice.
-let reopening: string | null = null;
-function onSnapshot(s: SnapshotPart) {
-  const key = JSON.stringify([s.references, s.reference_id]);
-  if (referencesKey !== null && key !== referencesKey && view) void open(view.trial_id);
-  referencesKey = key;
-  const trials = JSON.stringify([s.route.id, s.current?.id, s.current?.status, s.history.map((h) => h.id)]);
-  if (trialsKey !== null && trials !== trialsKey) void loadTrials();
-  trialsKey = trials;
-  making = s.recording.recording;
-  reopenIfClosed();
+/**
+ * The app said what changed (src-tauri/src/changes.rs): the list follows the
+ * header's route and takes a trial as soon as it ends; the open trial is read
+ * again, so a recording that closed loads, one deleted over the size limit
+ * shows as gone, and the split columns follow the references. A trial
+ * deleted (from the history, or with its route) closes here.
+ */
+async function onStateChanged(change: StateChanged) {
+  making = change.making;
+  const reads = reviewReads(change, view);
+  const ids = reads.list || reads.view ? await loadTrials() : null;
+  if (!view || !reads.view) return;
+  if (!ids || ids.has(view.trial_id)) {
+    await open(view.trial_id, false, reads.toStart);
+    return;
+  }
+  closeDeleted();
 }
 
-// The recording being made as the last snapshot said; undefined before one.
+// The recording being made as the last `state-changed` said; undefined before one.
 let making: string | null | undefined;
+// The closed recording being read again, so it is asked once.
+let reopening: string | null = null;
 
-// The recording shown while being made closed (recording.json is ready):
-// reads the trial again, which loads the finished file, without a restart.
-// Also run after a trial is read, in case the snapshot saying so came first.
+// A trial read while its recording was being made, answered after the event
+// saying it closed: read it again, which loads the finished file.
 function reopenIfClosed() {
   if (!view?.recording || making === undefined || !recordingClosed(view.recording, making)) return;
   if (reopening === view.recording.id) return;
@@ -533,35 +526,25 @@ function reopenIfClosed() {
   void open(view.trial_id, false, true).finally(() => (reopening = null));
 }
 
+/** The open trial was deleted: empty the review and say so. */
+function closeDeleted() {
+  view = null;
+  setReviewingRecording(false);
+  videoSource.forget();
+  showingLive = false;
+  const video = $<HTMLVideoElement>("review-video");
+  video.removeAttribute("src");
+  video.load();
+  video.hidden = true;
+  for (const id of ["review-rows", "review-info", "review-nearby"]) $(id).innerHTML = "";
+  renderSpan();
+  showNote(t("review.deleted"));
+}
+
 window.addEventListener("DOMContentLoaded", () => {
   void loadTrials();
   window.addEventListener("review-trial", (e) => void openFromHistory((e as CustomEvent<ReviewRequest>).detail));
-  void listen<SnapshotPart>("snapshot", (e) => onSnapshot(e.payload));
-  // Which trials have a recording was read again (src/ownvideo.ts): the list follows.
-  window.addEventListener("recorded-trials", () => void loadTrials());
-  // A trial was deleted or moved from the trial history (src/trialedit.ts),
-  // or a route was deleted with its trials (src/routeedit.ts: no `trialId`).
-  window.addEventListener("trials-changed", async (e) => {
-    const { trialId, deleted } = (e as CustomEvent<{ trialId?: number; deleted: boolean }>).detail;
-    const ids = await loadTrials();
-    if (!view) return;
-    const gone = ids ? !ids.has(view.trial_id) : deleted && view.trial_id === trialId;
-    if (!gone) {
-      if (view.trial_id === trialId && !deleted) void open(trialId);
-      return;
-    }
-    view = null;
-    setReviewingRecording(false);
-    videoSource.forget();
-    showingLive = false;
-    const video = $<HTMLVideoElement>("review-video");
-    video.removeAttribute("src");
-    video.load();
-    video.hidden = true;
-    for (const id of ["review-rows", "review-info", "review-nearby"]) $(id).innerHTML = "";
-    renderSpan();
-    showNote(t("review.deleted"));
-  });
+  void listen<StateChanged>(STATE_CHANGED, (e) => void onStateChanged(e.payload));
   // Written again in the language just chosen (src/main.ts sends it).
   window.addEventListener("language-changed", () => {
     void loadTrials();
@@ -590,6 +573,14 @@ window.addEventListener("DOMContentLoaded", () => {
     pendingSeek = null;
     pendingPlay = false;
     renderSpan();
+  });
+  // A broken or cut-off file: say so instead of a player stuck at 0:00, and
+  // load it again when a trial of it is chosen again (DESIGN.md「状態と読み直し」).
+  // Emptying the player (no `src`) is not a failure.
+  video.addEventListener("error", () => {
+    if (!video.getAttribute("src")) return;
+    videoSource.failed();
+    showError({ key: "review.videoFailed" });
   });
   for (const event of ["timeupdate", "seeked", "durationchange"]) {
     video.addEventListener(event, renderSpan);

@@ -315,13 +315,17 @@ pub fn own_recordings(root: &Path) -> Vec<OwnRecording> {
 }
 
 /// Deletes this app's oldest recordings under `root` beyond `max_total_gb`.
-fn clean_up(root: &Path, max_total_gb: f64, keep: &str) {
+/// Returns whether any went.
+fn clean_up(root: &Path, max_total_gb: f64, keep: &str) -> bool {
     let limit = (max_total_gb.max(0.0) * 1e9) as u64;
+    let mut deleted = false;
     for r in over_limit(&own_recordings(root), limit, keep) {
-        if let Err(err) = fs::remove_dir_all(&r.dir) {
-            eprintln!("failed to delete recording {}: {err}", r.dir.display());
+        match fs::remove_dir_all(&r.dir) {
+            Ok(()) => deleted = true,
+            Err(err) => eprintln!("failed to delete recording {}: {err}", r.dir.display()),
         }
     }
+    deleted
 }
 
 /// Writes `text` to `path` through a temporary file, so a crash never leaves
@@ -431,6 +435,11 @@ impl Recorder {
         self.changes.fetch_add(1, Ordering::AcqRel);
     }
 
+    /// How far `changes` has moved: the app tells the window when it moves.
+    pub fn revision(&self) -> u64 {
+        self.changes.load(Ordering::Acquire)
+    }
+
     /// Id of the recording being made, whose file cannot be played yet.
     pub fn making(&self) -> Option<&str> {
         self.active.as_ref().map(|a| a.id.as_str())
@@ -499,7 +508,11 @@ impl Recorder {
             return;
         }
         let id = recording_id(now_ms);
-        clean_up(&root, settings.max_total_gb, &id);
+        // A review open on a deleted recording reads it again, even when
+        // this recording then fails to start.
+        if clean_up(&root, settings.max_total_gb, &id) {
+            self.changed();
+        }
         let dir = root.join(&id);
         let started = fs::create_dir_all(&dir)
             .map_err(Msg::internal)
@@ -550,7 +563,7 @@ impl Recorder {
         self.next_search = None;
         if let Some(root) = &self.root {
             // Nothing is being made now, so every own recording may go.
-            clean_up(root, self.max_total_gb, "");
+            let _ = clean_up(root, self.max_total_gb, "");
         }
         self.changed();
     }

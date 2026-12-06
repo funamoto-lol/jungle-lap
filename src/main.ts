@@ -28,7 +28,8 @@ import { installCapture, relabelCapture, resetCapture } from "./captureui";
 import { installTrialEdit } from "./trialedit";
 import { installDiagnostics } from "./diagnostics";
 import { carryOverNotice } from "./carryover";
-import { HISTORY_PAGE, historyPager, lengthToShow, recordedAskKey } from "./historypage";
+import { HISTORY_PAGE, historyPager, lengthToShow } from "./historypage";
+import { STATE_CHANGED, type StateChanged, readsRecorded } from "./statechanged";
 import { saveThenReset } from "./form";
 import { type BackendMessage, type Field, errorMessage, errorParts, messageText } from "./errors";
 import { setLanguage, t, translatePage } from "./i18n";
@@ -270,8 +271,6 @@ function firstRunHtml(): string {
 
 /** History entries the user expanded; the list is rebuilt on every snapshot. */
 const openTrials = new Set<number>();
-/** What was last asked about for recordings (`recordedAskKey`); a change asks again. */
-let recordedKey: string | null = null;
 
 /** Own times link to the recording once the trial is finished and has one. */
 function ownVideo(trial: TrialView) {
@@ -424,12 +423,6 @@ function render(s: Snapshot) {
   renderStats(s);
   renderTrend(s);
   renderRoutes(s);
-
-  const asked = recordedAskKey([...(s.current ? [s.current] : []), ...s.history], s.recording.recording);
-  if (asked !== recordedKey) {
-    recordedKey = asked;
-    void refreshRecorded();
-  }
 
   const completed = s.history.filter((trial) => trial.status === "completed" && trial.ignored_kills === 0);
   const fromTrial = $<HTMLSelectElement>("reference-trial");
@@ -1151,6 +1144,12 @@ window.addEventListener("DOMContentLoaded", async () => {
   $("undo").addEventListener("click", () => call("undo_split"));
 
   await listen<Snapshot>("snapshot", (e) => render(e.payload));
+  // Which trials have a recording is read once here, then again whenever the
+  // app says a trial or a recording changed (DESIGN.md「状態と読み直し」).
+  await listen<StateChanged>(STATE_CHANGED, (e) => {
+    if (readsRecorded(e.payload)) void refreshRecorded();
+  });
+  void refreshRecorded();
   await call("get_snapshot", { utcOffsetMinutes: -new Date().getTimezoneOffset() });
   showPage();
 });

@@ -408,6 +408,7 @@ const messages = {
   "review.recordingAfter": "直後の録画: {range}",
   "review.recording": "録画 {id}（{started} 開始）",
   "review.recordingLive": "録画中。ゲームを終えて録画が閉じると、ここで再生できる",
+  "review.videoFailed": "録画を再生できません。ファイルが壊れているか、途中で切れています。試行を選び直すか「読み直す」を押すと、もう一度読み込みます。",
   "review.noVideoFolder": "ビデオフォルダが分からない",
   "review.noReference": "お手本なし",
   "review.comparing": "お手本「{name}」と比べる",

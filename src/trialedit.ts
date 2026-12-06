@@ -87,12 +87,9 @@ async function confirm(opts: Options) {
   if (!pending) return dialog.close();
   const { action, trial } = pending;
   dialog.close();
-  const done =
-    action === "delete"
-      ? await opts.call("delete_trial", { trialId: trial.id })
-      : await opts.call("reroute_trial", { trialId: trial.id, routeId: $<HTMLSelectElement>("trial-dialog-route").value });
-  // The recording review lists trials of every route; src/review.ts reloads them.
-  if (done) window.dispatchEvent(new CustomEvent("trials-changed", { detail: { trialId: trial.id, deleted: action === "delete" } }));
+  // The app tells the recording review that trials changed (`state-changed`).
+  if (action === "delete") await opts.call("delete_trial", { trialId: trial.id });
+  else await opts.call("reroute_trial", { trialId: trial.id, routeId: $<HTMLSelectElement>("trial-dialog-route").value });
 }
 
 /** Wires the history's "ルートを変える" and "消す" buttons to the dialog. */

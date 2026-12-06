@@ -18,8 +18,19 @@ let recorded = new Set<number>();
 /** Whether `recorded` has been read at least once. */
 let known = false;
 
-/** Asks which trials have a recording; tells the window when that changed. */
+/** How long after a failed read it is read again. */
+export const RETRY_MS = 2000;
+let retry: ReturnType<typeof setTimeout> | undefined;
+
+/**
+ * Asks which trials have a recording; tells the window when that changed
+ * (the split tables re-render their own times). src/main.ts asks when the
+ * app says a trial or a recording changed. A failed read is not kept: it is
+ * read again shortly, so the links do not stay wrong until the next change.
+ */
 export async function refreshRecorded(rescan = false) {
+  clearTimeout(retry);
+  retry = undefined;
   try {
     const ids = await invoke<number[]>("review_recorded", { rescan });
     const next = new Set(ids);
@@ -27,8 +38,10 @@ export async function refreshRecorded(rescan = false) {
     recorded = next;
     known = true;
     if (changed) window.dispatchEvent(new Event("recorded-trials"));
-  } catch {
-    // Without the list the own times stay plain; "録画で見る" still works.
+  } catch (err) {
+    // Meanwhile the own times keep the last answer; "録画で見る" still works.
+    console.warn("which trials have a recording could not be read; trying again", err);
+    retry ??= setTimeout(() => void refreshRecorded(), RETRY_MS);
   }
 }
 

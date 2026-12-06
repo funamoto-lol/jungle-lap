@@ -131,9 +131,8 @@ async function confirm(opts: Options) {
     await opts.call("rename_route", { routeId: route.id, name });
     return;
   }
-  const done = await opts.call("delete_route", { routeId: route.id, withTrials });
-  // The recording review lists trials of every route; src/review.ts reloads them.
-  if (done && withTrials) window.dispatchEvent(new CustomEvent("trials-changed", { detail: { deleted: true } }));
+  // The app tells the recording review that its trials went (`state-changed`).
+  await opts.call("delete_route", { routeId: route.id, withTrials });
 }
 
 /** Wires the route list's buttons to the dialog and the route form. */
