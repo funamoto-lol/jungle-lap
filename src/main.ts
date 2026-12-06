@@ -28,7 +28,7 @@ import { installCapture, relabelCapture, resetCapture } from "./captureui";
 import { installTrialEdit } from "./trialedit";
 import { installDiagnostics } from "./diagnostics";
 import { carryOverNotice } from "./carryover";
-import { HISTORY_PAGE, historyPager, lengthToShow } from "./historypage";
+import { HISTORY_PAGE, historyPager, lengthToShow, recordedAskKey } from "./historypage";
 import { saveThenReset } from "./form";
 import { type BackendMessage, type Field, errorMessage, errorParts, messageText } from "./errors";
 import { setLanguage, t, translatePage } from "./i18n";
@@ -270,8 +270,8 @@ function firstRunHtml(): string {
 
 /** History entries the user expanded; the list is rebuilt on every snapshot. */
 const openTrials = new Set<number>();
-/** The finished trials last asked about for recordings; a new one asks again. */
-let finishedKey: string | null = null;
+/** What was last asked about for recordings (`recordedAskKey`); a change asks again. */
+let recordedKey: string | null = null;
 
 /** Own times link to the recording once the trial is finished and has one. */
 function ownVideo(trial: TrialView) {
@@ -425,11 +425,9 @@ function render(s: Snapshot) {
   renderTrend(s);
   renderRoutes(s);
 
-  const finished = JSON.stringify(
-    [...(s.current ? [s.current] : []), ...s.history].filter((trial) => trial.status !== "in_progress").map((trial) => trial.id),
-  );
-  if (finished !== finishedKey) {
-    finishedKey = finished;
+  const asked = recordedAskKey([...(s.current ? [s.current] : []), ...s.history], s.recording.recording);
+  if (asked !== recordedKey) {
+    recordedKey = asked;
     void refreshRecorded();
   }
 

@@ -338,8 +338,16 @@ struct Active {
     dir: PathBuf,
     started_ms: u64,
     samples: Vec<TimelineSample>,
-    last_flush: i64,
+    /// When `timeline.json` was last tried, `None` before the first try.
+    last_flush: Option<i64>,
     capture: platform::Capture,
+}
+
+/// Whether `timeline.json` is due at tick `now`, last tried at `last`.
+/// Subtracting from an `i64::MIN` "never" wraps in a release build, which
+/// once kept the timeline from being written until the recording finished.
+fn flush_due(last: Option<i64>, now: i64) -> bool {
+    last.is_none_or(|last| now.saturating_sub(last) >= FLUSH_EVERY)
 }
 
 impl Active {
@@ -359,7 +367,7 @@ impl Active {
 
     /// Rewrites `timeline.json` once the first frame's time is known.
     fn flush(&mut self, at: i64) {
-        self.last_flush = at;
+        self.last_flush = Some(at);
         let Some(first) = self.capture.first_frame() else {
             return;
         };
@@ -458,7 +466,7 @@ impl Recorder {
         }
         let active = self.active.as_mut()?;
         active.samples.push(sample);
-        if sample.tick - active.last_flush >= FLUSH_EVERY {
+        if flush_due(active.last_flush, sample.tick) {
             active.flush(sample.tick);
         }
         Some(active.id.clone())
@@ -508,7 +516,7 @@ impl Recorder {
                     dir,
                     started_ms: now_ms,
                     samples: Vec::new(),
-                    last_flush: i64::MIN,
+                    last_flush: None,
                     capture,
                 };
                 if let Err(err) = active.write_meta("recording", None) {
@@ -600,6 +608,20 @@ mod tests {
         assert!(!p.keep(2010 * ms));
         assert!(p.keep(2034 * ms));
         assert_eq!(p.interval(), 333_333);
+    }
+
+    #[test]
+    fn the_timeline_is_written_from_the_first_poll_and_every_two_seconds() {
+        // A tick as the clock gives it on Windows: 100 ns since boot, an hour up.
+        let now = 3600 * TICKS_PER_SEC;
+        // Never tried: due at once, so a trial ended while recording finds
+        // its recording (Windows 0.3.0 read none until the game ended).
+        assert!(flush_due(None, now));
+        assert!(flush_due(None, 0));
+        assert!(!flush_due(Some(now), now + FLUSH_EVERY - 1));
+        assert!(flush_due(Some(now), now + FLUSH_EVERY));
+        // A clock that went back does not wrap into "due".
+        assert!(!flush_due(Some(now), now - FLUSH_EVERY));
     }
 
     #[test]
