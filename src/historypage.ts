@@ -36,3 +36,13 @@ export function historyPager(shown: number, total: number): HistoryPager {
 export function lengthToShow(index: number): number {
   return Math.ceil((index + 1) / HISTORY_PAGE) * HISTORY_PAGE;
 }
+
+/**
+ * What the window last asked "which trials have a recording" about
+ * (`refreshRecorded` in src/ownvideo.ts): the finished trials on screen and
+ * the recording being made. A recording that starts or finishes changes
+ * which recordings can be read, so that asks again too.
+ */
+export function recordedAskKey(trials: { id: number; status: string }[], recording: string | null): string {
+  return JSON.stringify([trials.filter((trial) => trial.status !== "in_progress").map((trial) => trial.id), recording]);
+}

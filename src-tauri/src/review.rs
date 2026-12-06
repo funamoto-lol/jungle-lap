@@ -526,13 +526,17 @@ pub fn review_recorded(
     let root = recordings_dir(&handle);
     let recordings = state.refresh(root.as_deref(), wanted.iter().map(String::as_str));
     let app = app.lock().map_err(Msg::internal)?;
-    Ok(app
-        .store
+    Ok(recorded_ids(&app.store, recordings))
+}
+
+/// `review_recorded`'s answer for `store` and the recordings read.
+fn recorded_ids(store: &Store, recordings: &[Recording]) -> Vec<u64> {
+    store
         .trials
         .iter()
         .filter(|t| finished(t) && recording_of(t, recordings).is_some())
         .map(|t| t.id)
-        .collect())
+        .collect()
 }
 
 /// Runs `f` on a finished trial and its recording, saves the store if
@@ -1017,6 +1021,60 @@ mod tests {
         write_own(&root.join("nested"), "c", 20);
         load_wanted(&mut list, &root, ["nested/c", "../c", ""]);
         assert_eq!(ids(&list), ["b", "a"]);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_trial_ended_while_its_recording_runs_has_it_in_the_history_and_the_review() {
+        let root = temp_root("running");
+        let dir = root.join("live");
+        std::fs::create_dir_all(&dir).unwrap();
+        // As the recorder leaves a recording it is still making.
+        std::fs::write(
+            dir.join("recording.json"),
+            r#"{"id":"live","startedAt":"2026-11-30T04:00:00.000Z","status":"recording","source":"jungle-clear"}"#,
+        )
+        .unwrap();
+        std::fs::write(dir.join("video.mp4"), b"").unwrap();
+        let changes = Arc::new(AtomicU64::new(0));
+        let mut state = ReviewState::new(Arc::clone(&changes));
+        // Read when the recording started: no timeline yet.
+        assert!(state.refresh(Some(&root), []).is_empty());
+        // A full clear ends while the game, and so the recording, goes on.
+        let store = Store {
+            trials: vec![Trial {
+                id: 7,
+                route_id: "blue-6".into(),
+                status: TrialStatus::Completed,
+                recording: Some("live".into()),
+                ..trial(Vec::new())
+            }],
+            selected_route: Some("blue-6".into()),
+            ..Store::default()
+        };
+        // 0.3.0 wrote no timeline until the game ended: "録画なし" stuck
+        // until the app restarted. The recorder now writes it every two
+        // seconds while recording.
+        let first = 7 * crate::capture::TICKS_PER_SEC;
+        let samples: Vec<_> = (0..8)
+            .map(|i| crate::capture::TimelineSample {
+                tick: first + i * crate::capture::TICKS_PER_SEC / 4,
+                game_time: 1.0 + i as f64 * 0.25,
+                gold: 500.0,
+                level: 1,
+            })
+            .collect();
+        std::fs::write(
+            dir.join("timeline.json"),
+            crate::capture::timeline_json(&samples, first),
+        )
+        .unwrap();
+        // Nothing told the review that files changed: the trial's own id finds it.
+        let recordings = state.refresh(Some(&root), ["live"]);
+        assert_eq!(recorded_ids(&store, recordings), [7]);
+        let list = review_list(&store, None, |t| recording_of(t, recordings).is_some());
+        assert_eq!(list.trials.iter().map(|s| s.id).collect::<Vec<_>>(), [7]);
+        assert_eq!(list.unrecorded, 0);
         std::fs::remove_dir_all(root).unwrap();
     }
 
