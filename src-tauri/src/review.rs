@@ -169,7 +169,9 @@ fn known_start_ms(trial: &Trial, recordings: &[Recording]) -> Option<u64> {
     trial.started_at_ms.or_else(|| {
         let r = recording_of(trial, recordings)?;
         let v = r.video_at(trial.started_at)?;
-        Some(r.started_at_ms + (v * 1000.0) as u64)
+        // `v` comes from timeline.json on disk; a broken one must not
+        // overflow (the release build checks overflow and aborts).
+        Some(r.started_at_ms.saturating_add((v * 1000.0) as u64))
     })
 }
 

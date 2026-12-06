@@ -114,7 +114,8 @@ pub fn fit(width: u32, height: u32, out_w: u32, out_h: u32) -> (i32, i32, i32, i
 #[cfg_attr(not(windows), allow(dead_code))]
 pub struct Pacer {
     interval: i64,
-    next: i64,
+    /// The tick the next kept frame must reach, `None` before the first one.
+    next: Option<i64>,
 }
 
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -122,7 +123,7 @@ impl Pacer {
     pub fn new(fps: u32) -> Self {
         Self {
             interval: TICKS_PER_SEC / i64::from(fps.max(1)),
-            next: i64::MIN,
+            next: None,
         }
     }
 
@@ -133,16 +134,15 @@ impl Pacer {
 
     /// Whether to keep a frame captured at tick `t`.
     pub fn keep(&mut self, t: i64) -> bool {
-        if t < self.next {
+        if self.next.is_some_and(|next| t < next) {
             return false;
         }
         // After a pause (nothing on screen changed) count from this frame
         // instead of catching up with a burst.
-        self.next = if self.next == i64::MIN {
-            t + self.interval
-        } else {
-            (self.next + self.interval).max(t + self.interval / 2)
-        };
+        self.next = Some(match self.next {
+            None => t + self.interval,
+            Some(next) => (next + self.interval).max(t + self.interval / 2),
+        });
         true
     }
 }
@@ -399,8 +399,8 @@ pub struct Recorder {
     /// `<Videos>/Jungle Lap`, `None` when there is no video folder.
     root: Option<PathBuf>,
     active: Option<Active>,
-    /// When to look for the game window next.
-    next_search: i64,
+    /// When to look for the game window next, `None` for the next poll.
+    next_search: Option<i64>,
     error: Option<Msg>,
     /// `RecordSettings::max_total_gb` as last given, for cleaning up on stop.
     max_total_gb: f64,
@@ -414,7 +414,7 @@ impl Recorder {
         Self {
             root,
             active: None,
-            next_search: i64::MIN,
+            next_search: None,
             error: None,
             max_total_gb: RecordSettings::default().max_total_gb,
             changes: Arc::default(),
@@ -458,10 +458,10 @@ impl Recorder {
             self.error = Some(err);
             self.stop();
             // Try again after a pause, as if the window had not been found.
-            self.next_search = sample.tick + SEARCH_EVERY;
+            self.next_search = Some(sample.tick + SEARCH_EVERY);
         }
-        if self.active.is_none() && sample.tick >= self.next_search {
-            self.next_search = sample.tick + SEARCH_EVERY;
+        if self.active.is_none() && self.next_search.is_none_or(|next| sample.tick >= next) {
+            self.next_search = Some(sample.tick + SEARCH_EVERY);
             self.try_start(settings, now_ms);
         }
         let active = self.active.as_mut()?;
@@ -542,7 +542,7 @@ impl Recorder {
         if let Err(err) = active.finish() {
             self.error = Some(Msg::new("error.recordFinish").with("reason", err));
         }
-        self.next_search = i64::MIN;
+        self.next_search = None;
         if let Some(root) = &self.root {
             // Nothing is being made now, so every own recording may go.
             clean_up(root, self.max_total_gb, "");
