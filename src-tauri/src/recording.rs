@@ -129,7 +129,15 @@ fn parse_utc_ms(text: &str) -> Option<u64> {
     let (hms, frac) = time.split_once('.').unwrap_or((time, "0"));
     let mut t = hms.split(':').map(|p| p.parse::<i64>().ok());
     let (h, mi, s) = (t.next()??, t.next()??, t.next()??);
-    if !(1..=12).contains(&mo) || !(1..=31).contains(&day) || h > 23 || mi > 59 || s > 60 {
+    // The year is bounded too: a broken recording.json with a huge one would
+    // overflow below, and the release build checks overflow (and aborts).
+    if !(1970..=9999).contains(&y)
+        || !(1..=12).contains(&mo)
+        || !(1..=31).contains(&day)
+        || !(0..=23).contains(&h)
+        || !(0..=59).contains(&mi)
+        || !(0..=60).contains(&s)
+    {
         return None;
     }
     let ms: i64 = format!("{frac:0<3}").get(..3)?.parse().ok()?;
@@ -248,6 +256,9 @@ mod tests {
         );
         assert_eq!(parse_utc_ms("2026-11-29 04:30:09"), None);
         assert_eq!(parse_utc_ms("2026-13-01T00:00:00Z"), None);
+        // A broken file must not overflow (the release build aborts on it).
+        assert_eq!(parse_utc_ms("999999999999999999-01-01T00:00:00Z"), None);
+        assert_eq!(parse_utc_ms("1969-12-31T23:59:59Z"), None);
     }
 
     #[test]

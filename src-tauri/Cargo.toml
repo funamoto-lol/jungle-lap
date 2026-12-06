@@ -72,3 +72,8 @@ lto = true
 opt-level = 3
 panic = "abort"
 strip = true
+# Check integer overflow in the build people run too, not only in tests: the
+# release build once wrapped an `i64::MIN` sentinel and silently stopped
+# writing timeline.json (#31). With panic = "abort" an overflow ends the app,
+# so values read from files are bounded before arithmetic (recording.rs).
+overflow-checks = true
