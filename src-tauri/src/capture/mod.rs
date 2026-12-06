@@ -20,15 +20,27 @@ use serde::{Deserialize, Serialize};
 
 use crate::msg::Msg;
 
+// Tests record through `fake` on every OS; the OS backend still gives them
+// the clock, and `win.rs` is tested on its own.
 #[cfg(windows)]
+#[cfg_attr(test, allow(dead_code))]
 mod win;
 #[cfg(windows)]
-use win as platform;
+use win as os;
 
 #[cfg(not(windows))]
+#[cfg_attr(test, allow(dead_code))]
 mod unsupported;
 #[cfg(not(windows))]
-use unsupported as platform;
+use unsupported as os;
+
+#[cfg(not(test))]
+use os as platform;
+
+#[cfg(test)]
+pub mod fake;
+#[cfg(test)]
+use fake as platform;
 
 pub use platform::ticks_now;
 
@@ -344,6 +356,9 @@ struct Active {
     samples: Vec<TimelineSample>,
     /// When `timeline.json` was last tried, `None` before the first try.
     last_flush: Option<i64>,
+    /// `timeline.json` was written with two polls, the fewest
+    /// `recording::load` reads: from then on the review can find it.
+    readable: bool,
     capture: platform::Capture,
 }
 
@@ -370,17 +385,22 @@ impl Active {
     }
 
     /// Rewrites `timeline.json` once the first frame's time is known.
-    fn flush(&mut self, at: i64) {
+    /// Returns whether this made the recording readable (`readable`).
+    fn flush(&mut self, at: i64) -> bool {
         self.last_flush = Some(at);
         let Some(first) = self.capture.first_frame() else {
-            return;
+            return false;
         };
         if let Err(err) = write_atomic(
             &self.dir.join("timeline.json"),
             &timeline_json(&self.samples, first),
         ) {
             eprintln!("failed to write the timeline of {}: {err}", self.id);
+            return false;
         }
+        let became = !self.readable && self.samples.len() >= 2;
+        self.readable |= became;
+        became
     }
 
     /// Finishes the video and the files next to it.
@@ -408,8 +428,9 @@ pub struct Recorder {
     error: Option<Msg>,
     /// `RecordSettings::max_total_gb` as last given, for cleaning up on stop.
     max_total_gb: f64,
-    /// Moves on whenever a recording starts or finishes (or old ones are
-    /// deleted), so whoever keeps a list of recordings reads it again.
+    /// Moves on whenever a recording starts, can first be read (`readable`)
+    /// or finishes (or old ones are deleted), so whoever keeps a list of
+    /// recordings reads it again.
     changes: Arc<AtomicU64>,
 }
 
@@ -480,10 +501,13 @@ impl Recorder {
         }
         let active = self.active.as_mut()?;
         active.samples.push(sample);
-        if flush_due(active.last_flush, sample.tick) {
-            active.flush(sample.tick);
+        let readable = flush_due(active.last_flush, sample.tick) && active.flush(sample.tick);
+        let id = active.id.clone();
+        // A review that read it before it could be read reads it again.
+        if readable {
+            self.changed();
         }
-        Some(active.id.clone())
+        Some(id)
     }
 
     fn try_start(&mut self, settings: &RecordSettings, now_ms: u64) {
@@ -535,6 +559,7 @@ impl Recorder {
                     started_ms: now_ms,
                     samples: Vec::new(),
                     last_flush: None,
+                    readable: false,
                     capture,
                 };
                 if let Err(err) = active.write_meta("recording", None) {
@@ -768,12 +793,46 @@ mod tests {
             gold: 500.0,
             level: 1,
         };
+        // On, the game window is there: the capture starts.
+        fake::set(fake::Screen {
+            window: true,
+            ..fake::Screen::default()
+        });
         assert_eq!(r.sample(&off, sample, 0), None);
         assert_eq!(r.status(&off).recording, None);
-        if !platform::SUPPORTED {
-            assert_eq!(r.sample(&RecordSettings::default(), sample, 0), None);
-            assert!(fs::read_dir(&root).unwrap().next().is_none());
-        }
+        assert!(fs::read_dir(&root).unwrap().next().is_none());
+        assert!(r.sample(&RecordSettings::default(), sample, 0).is_some());
+        fake::set(fake::Screen::default());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    /// The review cannot read a recording until its timeline has two polls;
+    /// the recorder says when it can, as when one starts or finishes.
+    #[test]
+    fn the_recording_being_made_is_told_once_it_can_be_read() {
+        let root = temp_dir("readable");
+        let mut r = Recorder::new(Some(root.clone()));
+        fake::set(fake::Screen {
+            window: true,
+            ..fake::Screen::default()
+        });
+        let at = |i: i64| TimelineSample {
+            tick: i * FLUSH_EVERY,
+            game_time: i as f64,
+            gold: 500.0,
+            level: 1,
+        };
+        let settings = RecordSettings::default();
+        let id = r.sample(&settings, at(0), 0).unwrap();
+        let started = r.revision();
+        assert!(crate::recording::load(&root.join(&id)).is_none());
+        r.sample(&settings, at(1), 0);
+        assert!(crate::recording::load(&root.join(&id)).is_some());
+        assert_eq!(r.revision(), started + 1);
+        r.sample(&settings, at(2), 0);
+        assert_eq!(r.revision(), started + 1, "told once");
+        fake::set(fake::Screen::default());
+        r.stop();
         fs::remove_dir_all(root).unwrap();
     }
 }

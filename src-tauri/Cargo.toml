@@ -77,3 +77,9 @@ strip = true
 # writing timeline.json (#31). With panic = "abort" an overflow ends the app,
 # so values read from files are bounded before arithmetic (recording.rs).
 overflow-checks = true
+
+[dev-dependencies]
+# Random sequences of operations against a model (src/modeltest.rs). No
+# default features: no forking or timeouts, and nothing written next to the
+# sources when a case fails (the shrunk sequence is printed instead).
+proptest = { version = "=1.12.0", default-features = false, features = ["std"] }
