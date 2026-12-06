@@ -23,8 +23,9 @@ import { errorParts } from "./errors";
 import { missingRecordingText, recordingText } from "./reviewtext";
 import { format, language, t } from "./i18n";
 import { type ReviewRequest, refreshRecorded, setReviewingRecording } from "./ownvideo";
-import { type ReviewRecording, ReviewVideo, recordingClosed, videoUrl } from "./reviewvideo";
-import { STATE_CHANGED, type StateChanged, reviewReads } from "./statechanged";
+import { type ReviewRecording, type VideoAction, videoUrl } from "./reviewvideo";
+import { ReviewSession, listedTrials } from "./reviewsession";
+import { STATE_CHANGED, type StateChanged } from "./statechanged";
 
 // Reviewing a trial on its recording. Mirrors src-tauri/src/review.rs.
 type MarkKind = "attack_start" | "leave_start";
@@ -80,7 +81,7 @@ function startNote(r: ReviewRow): string {
 }
 
 function rowAttrs(r: ReviewRow): string {
-  const index = `data-index="${view?.rows.indexOf(r) ?? -1}"`;
+  const index = `data-index="${session.view?.rows.indexOf(r) ?? -1}"`;
   return r.seek === null
     ? index
     : `${index} class="seekable" data-seek="${r.seek}" title="${escapeAttr(t("review.row.title"))}"`;
@@ -115,6 +116,7 @@ function attackTarget(v: ReviewView, seg: number, at: number): number {
 // Highlights the segment's row under the playback, and right under the video
 // lists the keys with the camp each mark would go to.
 function renderPlayhead() {
+  const view = session.view;
   const at = $<HTMLVideoElement>("review-video").currentTime;
   const seg = view && playable() ? segmentAt(view, at) : null;
   const target = view && seg !== null ? attackTarget(view, seg, at) : null;
@@ -126,7 +128,7 @@ function renderPlayhead() {
   const keys = $("review-keys");
   keys.hidden = !playable();
   if (!view || keys.hidden) return;
-  const name = (i: number) => `<strong>${escapeHtml(campLabel(view!.rows[i].camp))}</strong>`;
+  const name = (i: number) => `<strong>${escapeHtml(campLabel(view.rows[i].camp))}</strong>`;
   const items =
     seg === null || target === null
       ? [t("reviewKeys.outside"), t("reviewKeys.attack"), t("reviewKeys.leave")]
@@ -200,12 +202,17 @@ function nearbyText(v: ReviewView): string[] {
   ];
 }
 
-let view: ReviewView | null = null;
-const videoSource = new ReviewVideo();
-// Whether the open recording is still being made: shown but not played.
-let showingLive = false;
+// The list, the open trial and its video, as the reads answer them
+// (src/reviewsession.ts); this file draws them.
+const session = new ReviewSession<ReviewTrials, ReviewView>(
+  {
+    trials: (open, rescan) => invoke<ReviewTrials>("review_trials", { open, rescan }),
+    open: (trialId, rescan) => invoke<ReviewView>("review_open", { trialId, rescan }),
+  },
+  { list: () => renderTrials(), view: render, opened, deleted: showDeleted, error: showError },
+);
 // Whether the open recording can be played, marked and seeked now.
-const playable = () => !!view?.recording && !showingLive;
+const playable = () => session.playable();
 // Where to seek once the newly loaded video can seek.
 let pendingSeek: number | null = null;
 // Whether to play from `pendingSeek` once it is reached.
@@ -225,7 +232,8 @@ function showNote(text: string | null) {
 // A trial without a recording is not in the picker, so the line under it
 // names the trial (with its route when not the header's) and is read out.
 function renderMissing(v: ReviewView) {
-  const trial = trialSummaryLabel(v.summary, { route: !!trials && v.summary.route_id !== trials.route_id });
+  const list = session.list;
+  const trial = trialSummaryLabel(v.summary, { route: !!list && v.summary.route_id !== list.route_id });
   setInfo(missingRecordingText(trial, v.recordings_folder));
 }
 
@@ -248,12 +256,10 @@ function setInfo(text: string) {
   requestAnimationFrame(() => info.setAttribute("role", "status"));
 }
 
-function render(v: ReviewView) {
-  view = v;
+// Draws the review the session shows, doing `action` to the video element.
+function render(v: ReviewView, action: VideoAction) {
   setReviewingRecording(!!v.recording);
   const video = $<HTMLVideoElement>("review-video");
-  const action = videoSource.show(v.recording);
-  showingLive = action.kind === "clear" && action.live;
   if (action.kind === "load") {
     video.src = videoUrl(convertFileSrc(action.path), action.version);
   } else if (action.kind === "clear" && video.hasAttribute("src")) {
@@ -262,7 +268,7 @@ function render(v: ReviewView) {
   }
   if (v.recording) {
     const started = format("dateTimeLong")(new Date(v.recording.started_at_ms), language().locale);
-    setInfo(recordingText(v.recording.id, started, showingLive));
+    setInfo(recordingText(v.recording.id, started, session.live));
   } else {
     renderMissing(v);
   }
@@ -290,6 +296,7 @@ function render(v: ReviewView) {
 // Shows where the trial lies on the video and whether playback is inside it.
 function renderSpan() {
   const video = $<HTMLVideoElement>("review-video");
+  const view = session.view;
   const span = view && playable() ? view.span : null;
   $("review-span").hidden = !span;
   renderPlayhead();
@@ -326,21 +333,17 @@ function showAt(seconds: number) {
   }
 }
 
-async function open(trialId: number, rescan = false, toStart = false) {
-  try {
-    render(await invoke<ReviewView>("review_open", { trialId, rescan }));
-    // "これまでの試行で開く" follows the trial open here (src/main.ts).
-    window.dispatchEvent(new CustomEvent("review-opened", { detail: { trialId } }));
-    // The trial added outside the route's list goes once another is open.
-    const extra = $("review-trial").querySelector("optgroup option");
-    if (extra && extra.getAttribute("value") !== String(trialId)) void loadTrials();
-    showNote(null);
-    if (toStart && view?.recording && view.span) showAt(view.span.seek);
-    showError(null);
-    reopenIfClosed();
-  } catch (err) {
-    showError(err);
-  }
+// A trial opened (`ReviewSession::open`).
+function opened(v: ReviewView, toStart: boolean) {
+  const trialId = v.trial_id;
+  // "これまでの試行で開く" follows the trial open here (src/main.ts).
+  window.dispatchEvent(new CustomEvent("review-opened", { detail: { trialId } }));
+  // The trial added outside the route's list goes once another is open.
+  const extra = $("review-trial").querySelector("optgroup option");
+  if (extra && extra.getAttribute("value") !== String(trialId)) void session.loadTrials();
+  showNote(null);
+  if (toStart && v.recording && v.span) showAt(v.span.seek);
+  showError(null);
 }
 
 // The header's route's trials with a recording, as the trial history narrows
@@ -355,22 +358,17 @@ type ReviewTrials = {
   open_exists: boolean;
 };
 
-let trialsAsked = 0;
-// The last list read, written again when the recordings or the language change.
-let trials: ReviewTrials | null = null;
 let trialsHtml = "";
-
-const listedTrials = (list: ReviewTrials) => [...list.trials, ...(list.open ? [list.open] : [])];
 
 // One line of the picker: the route only where the list is not of one route.
 function option(trial: TrialSummary, route: boolean): string {
   return `<option value="${trial.id}">${escapeHtml(trialSummaryLabel(trial, { route }))}</option>`;
 }
 
-/** Writes the picker from `trials`, leaving it alone when nothing changed (an open picker stays open). */
+/** Writes the picker from the list read last, leaving it alone when nothing changed (an open picker stays open). */
 function renderTrials() {
-  if (!trials) return;
-  const list = trials;
+  const list = session.list;
+  if (!list) return;
   const select = $<HTMLSelectElement>("review-trial");
   const otherRoute = !!list.open && list.open.route_id !== list.route_id;
   const group = t(otherRoute ? "review.outside.route" : "review.outside.older");
@@ -395,64 +393,37 @@ function renderTrials() {
   unlisted.hidden = !(list.trials.length > 0 && list.unrecorded > 0);
   unlisted.textContent = unlisted.hidden ? "" : t("review.unlisted", { count: list.unrecorded });
   // The route name in the open trial's line follows the header's route.
+  const view = session.view;
   if (view && !view.recording) renderMissing(view);
 }
 
-/**
- * Lists the trials to review: the header's route's with a recording, plus
- * `open` (the trial shown, by default) when it is on another route or older
- * than the list and has one. A trial without one opened from the trend, of
- * any route, is shown but not listed (the picker reads "試行を選ぶ"). Returns the ids listed
- * and `open` when it still exists, or null when they could not be read.
- */
-async function loadTrials(open = view?.trial_id, rescan = false): Promise<Set<number> | null> {
-  const asked = ++trialsAsked;
-  try {
-    const list = await invoke<ReviewTrials>("review_trials", { open: open ?? null, rescan });
-    const ids = new Set(listedTrials(list).map((trial) => trial.id));
-    // The open trial without a recording is not listed but is still there.
-    if (open !== undefined && list.open_exists) ids.add(open);
-    // A later call (a route switch while another loads) writes the list.
-    if (asked !== trialsAsked) return ids;
-    trials = list;
-    renderTrials();
-    return ids;
-  } catch (err) {
-    showError(err);
-    return null;
-  }
-}
-
 async function mark(kind: MarkKind, next: boolean) {
+  const view = session.view;
   if (!view || !playable()) return;
   const videoS = $<HTMLVideoElement>("review-video").currentTime;
   const seg = segmentAt(view, videoS);
-  try {
-    const v = await invoke<MarkedView>("review_set_mark", { trialId: view.trial_id, kind, videoS, next });
-    render(v);
-    showError(null);
-    const forwarded = kind === "attack_start" && !next && seg !== null && v.rows[seg].camp !== v.marked.camp;
-    showNote(
-      t("review.marked", {
-        camp: campLabel(v.marked.camp),
-        mark: t(MARK_MOMENTS[kind]),
-        time: clock(v.marked.at),
-        forwarded: forwarded ? t("review.forwarded") : "",
-      }),
-    );
-  } catch (err) {
-    showError(err);
-  }
+  // Shown unless another trial was asked for meanwhile.
+  const v = (await session.answer(
+    invoke<MarkedView>("review_set_mark", { trialId: view.trial_id, kind, videoS, next }),
+  )) as MarkedView | null;
+  if (!v) return;
+  showError(null);
+  const forwarded = kind === "attack_start" && !next && seg !== null && v.rows[seg].camp !== v.marked.camp;
+  showNote(
+    t("review.marked", {
+      camp: campLabel(v.marked.camp),
+      mark: t(MARK_MOMENTS[kind]),
+      time: clock(v.marked.at),
+      forwarded: forwarded ? t("review.forwarded") : "",
+    }),
+  );
 }
 
 async function undoMark() {
+  const view = session.view;
   if (!view) return;
-  try {
-    render(await invoke<ReviewView>("review_undo_mark", { trialId: view.trial_id }));
-    showNote(t("review.undone"));
-  } catch (err) {
-    showError(err);
-  }
+  const v = await session.answer(invoke<ReviewView>("review_undo_mark", { trialId: view.trial_id }));
+  if (v) showNote(t("review.undone"));
 }
 
 // Plays from `seconds`, once the video can seek if it is still loading.
@@ -477,61 +448,26 @@ function seek(seconds: number) {
 async function openFromHistory({ trialId, at, scroll = true }: ReviewRequest) {
   const select = $<HTMLSelectElement>("review-trial");
   const listed = () => [...select.options].some((o) => o.value === String(trialId));
-  if (!listed()) await loadTrials(trialId);
+  if (!listed()) await session.loadTrials(trialId);
   // A trial without a recording is not listed: the picker reads "試行を選ぶ"
   // rather than going blank.
   select.value = listed() ? String(trialId) : "";
   if (scroll) $("review").scrollIntoView({ behavior: "smooth", block: "start" });
   quietInfo = !scroll;
   try {
-    await open(trialId, false, at === undefined);
+    await session.open(trialId, false, at === undefined);
   } finally {
     quietInfo = false;
   }
+  const view = session.view;
   const row = at && view && playable() && view.trial_id === trialId ? view.rows[at.row] : undefined;
   const seconds = row && at ? ownSeek(row, at.moment) : null;
   if (seconds !== null) seek(seconds);
 }
 
-/**
- * The app said what changed (src-tauri/src/changes.rs): the list follows the
- * header's route and takes a trial as soon as it ends; the open trial is read
- * again, so a recording that closed loads, one deleted over the size limit
- * shows as gone, and the split columns follow the references. A trial
- * deleted (from the history, or with its route) closes here.
- */
-async function onStateChanged(change: StateChanged) {
-  making = change.making;
-  const reads = reviewReads(change, view);
-  const ids = reads.list || reads.view ? await loadTrials() : null;
-  if (!view || !reads.view) return;
-  if (!ids || ids.has(view.trial_id)) {
-    await open(view.trial_id, false, reads.toStart);
-    return;
-  }
-  closeDeleted();
-}
-
-// The recording being made as the last `state-changed` said; undefined before one.
-let making: string | null | undefined;
-// The closed recording being read again, so it is asked once.
-let reopening: string | null = null;
-
-// A trial read while its recording was being made, answered after the event
-// saying it closed: read it again, which loads the finished file.
-function reopenIfClosed() {
-  if (!view?.recording || making === undefined || !recordingClosed(view.recording, making)) return;
-  if (reopening === view.recording.id) return;
-  reopening = view.recording.id;
-  void open(view.trial_id, false, true).finally(() => (reopening = null));
-}
-
-/** The open trial was deleted: empty the review and say so. */
-function closeDeleted() {
-  view = null;
+/** The open trial was deleted (`ReviewSession`): empty the review and say so. */
+function showDeleted() {
   setReviewingRecording(false);
-  videoSource.forget();
-  showingLive = false;
   const video = $<HTMLVideoElement>("review-video");
   video.removeAttribute("src");
   video.load();
@@ -542,29 +478,27 @@ function closeDeleted() {
 }
 
 window.addEventListener("DOMContentLoaded", () => {
-  void loadTrials();
+  void session.loadTrials();
   window.addEventListener("review-trial", (e) => void openFromHistory((e as CustomEvent<ReviewRequest>).detail));
-  void listen<StateChanged>(STATE_CHANGED, (e) => void onStateChanged(e.payload));
+  void listen<StateChanged>(STATE_CHANGED, (e) => void session.onStateChanged(e.payload));
   // Written again in the language just chosen (src/main.ts sends it).
   window.addEventListener("language-changed", () => {
-    void loadTrials();
-    if (view) render(view);
+    void session.loadTrials();
+    if (session.view) render(session.view, { kind: "keep" });
     renderSpan();
     renderPlayhead();
     showNote(null);
     showError(null);
   });
   $("review-refresh").addEventListener("click", async () => {
-    // Reads the recordings again once; the rest use what it read.
-    await loadTrials(view?.trial_id, true);
-    // The video is loaded again too, in case its last load failed.
-    videoSource.forget();
-    if (view) await open(view.trial_id);
+    // Reads the recordings again once and the open trial, loading its video
+    // again in case its last load failed.
+    await session.refresh();
     await refreshRecorded();
   });
   $("review-trial").addEventListener("change", (e) => {
     const id = (e.target as HTMLSelectElement).value;
-    if (id) void open(Number(id), false, true);
+    if (id) void session.open(Number(id), false, true);
   });
   const video = $<HTMLVideoElement>("review-video");
   video.addEventListener("loadedmetadata", () => {
@@ -579,7 +513,7 @@ window.addEventListener("DOMContentLoaded", () => {
   // Emptying the player (no `src`) is not a failure.
   video.addEventListener("error", () => {
     if (!video.getAttribute("src")) return;
-    videoSource.failed();
+    session.videoFailed();
     showError({ key: "review.videoFailed" });
   });
   for (const event of ["timeupdate", "seeked", "durationchange"]) {

@@ -13,9 +13,11 @@ pub const EVENT: &str = "state-changed";
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Revisions {
     /// A finished trial was saved, deleted, moved, or left out of (or
-    /// counted again in) the stats.
+    /// counted again in) the stats; a trial was first saved (it ends the
+    /// span of the one before it), or dropped with its kills taken back.
     pub trials: u64,
-    /// A recording started, finished, or was deleted over the size limit.
+    /// A recording started, could first be read, finished, or was deleted
+    /// over the size limit.
     pub recordings: u64,
     /// Another route was selected, or the selected route's camps changed.
     pub route: u64,

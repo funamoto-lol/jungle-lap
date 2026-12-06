@@ -417,3 +417,5 @@ pnpm test                                         # スプリット表の表示�
 cd src-tauri
 cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
 ```
+
+操作の列をランダムに作って試すテスト（`src-tauri/src/modeltest.rs`、`tests/reviewsession.test.ts`）は、手元では `PROPTEST_CASES=5000 cargo test --lib modeltest`、`FC_RUNS=5000 pnpm test -- tests/reviewsession.test.ts` のように数を増やして回せる（DESIGN.md「操作の列を試すテスト」）。

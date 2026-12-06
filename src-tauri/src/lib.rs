@@ -5,6 +5,8 @@ mod diag;
 mod live;
 mod migrate;
 mod model;
+#[cfg(test)]
+mod modeltest;
 mod msg;
 mod placement;
 mod recording;
@@ -213,11 +215,19 @@ impl App {
         let latest = trend::latest_trial(&store.trials).cloned();
         store.settings.trend.open_at(latest.as_ref());
         let route = store.active_route();
+        // Ids go up from the launch time, but never onto a saved trial's:
+        // one started soon after the last run (that run gave an id a
+        // millisecond each) or after the clock was set back would replace it.
+        let first_id = store
+            .trials
+            .iter()
+            .map(|t| t.id + 1)
+            .fold(now_ms(), u64::max);
         let tracker = Tracker::new(
             store.settings.detect,
             route.id.clone(),
             route.spawns(),
-            now_ms(),
+            first_id,
         );
         let mut log = diag::Log::new(path.parent().map(|d| d.join(diag::DIR)));
         log.write(
@@ -473,20 +483,26 @@ impl App {
         let closed = closed.filter(|_| self.recorded());
         let running = self.tracked().filter(|t| !t.kills.is_empty()).cloned();
         let mut changed = false;
+        // The running trial's kills were all taken back (`undo_split`): a
+        // trial with no kill is not kept, so the copy saved with one goes.
+        if let Some(id) = self.tracked().filter(|t| t.kills.is_empty()).map(|t| t.id)
+            && let Some(i) = self.store.trials.iter().position(|t| t.id == id)
+        {
+            self.store.trials.remove(i);
+            changed = true;
+            self.revisions.trials += 1;
+        }
         for trial in closed.into_iter().chain(running) {
             // A finished trial (also the running one once completed, until
-            // the reset) is in the review's list; one in progress is not.
+            // the reset) is in the review's list; one in progress is not,
+            // but the first time it is saved it ends the span of the trial
+            // before it (`review::next_start`). Its later kills are not told.
             let finished = |t: &Trial| t.status != model::TrialStatus::InProgress;
-            let was_finished = self
-                .store
-                .trials
-                .iter()
-                .find(|t| t.id == trial.id)
-                .is_some_and(finished);
-            let is_finished = finished(&trial);
+            let saved = self.store.trials.iter().find(|t| t.id == trial.id);
+            let told = saved.is_none_or(finished) || finished(&trial);
             if self.store.upsert_trial(trial) {
                 changed = true;
-                if was_finished || is_finished {
+                if told {
                     self.revisions.trials += 1;
                 }
             }
@@ -728,11 +744,143 @@ impl App {
         };
     }
 
+    /// `<prefix>-<ms>` for a new route or reference: the time now, moved on
+    /// while a route or reference has it (two saved in one millisecond, or
+    /// the clock set back, gave two the same id).
+    fn new_id(&self, prefix: &str) -> String {
+        let taken = |id: &str| {
+            self.store.routes.iter().any(|r| r.id == id)
+                || self.store.references.iter().any(|r| r.id == id)
+        };
+        let mut ms = now_ms();
+        loop {
+            let id = format!("{prefix}-{ms}");
+            if !taken(&id) {
+                return id;
+            }
+            ms += 1;
+        }
+    }
+
     fn add_reference(&mut self, reference: Reference) {
         self.store.selected_reference = Some(reference.id.clone());
         self.store.references.push(reference);
         self.revisions.references += 1;
         self.save();
+    }
+
+    /// Saves a typed-in reference for the active route and selects it.
+    fn save_reference(&mut self, form: &ReferenceForm) -> Result<(), FormError> {
+        let route = self.store.active_route();
+        if form.times.len() != route.camps.len() {
+            return Err("error.timesPerCamp".into());
+        }
+        let (kills, fight_starts) = parse_reference_times(&form.times, &form.starts)?;
+        let (video_url, video_anchor) = parse_reference_video(&form.video_url, &form.video_anchor)?;
+        self.add_reference(Reference {
+            id: self.new_id("ref"),
+            route_id: route.id,
+            name: reference_name(&form.name),
+            kills,
+            fight_start_sources: manual_sources(&fight_starts),
+            fight_starts,
+            video_url,
+            video_anchor,
+            video_offset: None,
+            champion: parse_champion(&form.champion),
+        });
+        Ok(())
+    }
+
+    /// Overwrites a saved reference with the form and selects it; its id
+    /// and route stay.
+    fn update_reference(&mut self, id: String, form: &ReferenceForm) -> Result<(), FormError> {
+        self.store.update_reference(
+            &id,
+            reference_name(&form.name),
+            &form.champion,
+            &form.times,
+            &form.starts,
+            (&form.video_url, &form.video_anchor),
+        )?;
+        self.store.selected_reference = Some(id);
+        self.revisions.references += 1;
+        self.save();
+        Ok(())
+    }
+
+    fn delete_reference(&mut self, reference_id: &str) {
+        self.store.references.retain(|r| r.id != reference_id);
+        if self.store.selected_reference.as_deref() == Some(reference_id) {
+            self.store.selected_reference = None;
+        }
+        self.revisions.references += 1;
+        self.save();
+    }
+
+    fn select_reference(&mut self, reference_id: Option<String>) {
+        self.store.selected_reference = reference_id;
+        self.revisions.references += 1;
+        self.save();
+    }
+
+    /// Turns recording on or off and keeps it for the next run. Turning it
+    /// off finishes the recording being made.
+    fn set_recording(&mut self, enabled: bool) {
+        if self.store.settings.recording.enabled != enabled {
+            self.note(now_ms(), Entry::Recording { on: enabled });
+        }
+        self.store.settings.recording.enabled = enabled;
+        if !enabled {
+            self.recorder.stop();
+        }
+        self.save();
+    }
+
+    /// Saves a new route from the form and selects it.
+    fn save_route(&mut self, name: &str, camps: Vec<Camp>) -> Result<(), FormError> {
+        let name = name.trim().to_string();
+        if camps.is_empty() {
+            return Err(FormError::at(Field::RouteCamps, "error.routeCampsPress"));
+        }
+        if name.is_empty() {
+            return Err(FormError::at(Field::RouteName, "error.routeNameRequired"));
+        }
+        let route = Route {
+            id: self.new_id("custom"),
+            name,
+            camps,
+            builtin: false,
+        };
+        self.store.routes.push(route.clone());
+        self.select_route(route);
+        Ok(())
+    }
+
+    /// Marks the current camp as cleared now. A trial that is not recorded
+    /// has no splits to change.
+    fn manual_split(&mut self) {
+        if self.tracked().is_some() {
+            self.tracker.manual_split();
+            self.record(None);
+        }
+    }
+
+    /// Takes back the last kill of the recorded trial.
+    fn undo_split(&mut self) {
+        if self.tracked().is_some() {
+            self.tracker.undo();
+            self.record(None);
+        }
+    }
+
+    /// Renames a user-made route; always allowed.
+    fn rename_route(&mut self, route_id: &str, name: &str) -> Result<(), Msg> {
+        self.store.rename_route(route_id, name)?;
+        // The review names another route's trial by its route.
+        self.revisions.route += 1;
+        self.save();
+        Ok(())
     }
 
     fn select_route(&mut self, route: Route) {
@@ -1070,14 +1218,7 @@ fn set_record_trials(app: Shared, enabled: bool) -> Result<Snapshot, Msg> {
 #[tauri::command]
 fn set_recording(app: Shared, enabled: bool) -> Result<Snapshot, Msg> {
     with_app(&app, |a| {
-        if a.store.settings.recording.enabled != enabled {
-            a.note(now_ms(), Entry::Recording { on: enabled });
-        }
-        a.store.settings.recording.enabled = enabled;
-        if !enabled {
-            a.recorder.stop();
-        }
-        a.save();
+        a.set_recording(enabled);
         Ok(())
     })
 }
@@ -1093,36 +1234,13 @@ fn select_route(app: Shared, route_id: String) -> Result<Snapshot, Msg> {
 
 #[tauri::command]
 fn save_route(app: Shared, name: String, camps: Vec<Camp>) -> Result<Snapshot, FormError> {
-    with_app(&app, |a| {
-        let name = name.trim().to_string();
-        if camps.is_empty() {
-            return Err(FormError::at(Field::RouteCamps, "error.routeCampsPress"));
-        }
-        if name.is_empty() {
-            return Err(FormError::at(Field::RouteName, "error.routeNameRequired"));
-        }
-        let route = Route {
-            id: format!("custom-{}", now_ms()),
-            name,
-            camps,
-            builtin: false,
-        };
-        a.store.routes.push(route.clone());
-        a.select_route(route);
-        Ok(())
-    })
+    with_app(&app, |a| a.save_route(&name, camps))
 }
 
 /// Renames a user-made route; always allowed.
 #[tauri::command]
 fn rename_route(app: Shared, route_id: String, name: String) -> Result<Snapshot, Msg> {
-    with_app(&app, |a| {
-        a.store.rename_route(&route_id, &name)?;
-        // The review names another route's trial by its route.
-        a.revisions.route += 1;
-        a.save();
-        Ok(())
-    })
+    with_app(&app, |a| a.rename_route(&route_id, &name))
 }
 
 /// Replaces a user-made route's camps while nothing uses it.
@@ -1141,9 +1259,7 @@ fn delete_route(app: Shared, route_id: String, with_trials: bool) -> Result<Snap
 #[tauri::command]
 fn select_reference(app: Shared, reference_id: Option<String>) -> Result<Snapshot, Msg> {
     with_app(&app, |a| {
-        a.store.selected_reference = reference_id;
-        a.revisions.references += 1;
-        a.save();
+        a.select_reference(reference_id);
         Ok(())
     })
 }
@@ -1173,27 +1289,7 @@ struct ReferenceForm {
 /// Saves a typed-in reference for the active route and selects it.
 #[tauri::command]
 fn save_reference(app: Shared, form: ReferenceForm) -> Result<Snapshot, FormError> {
-    with_app(&app, |a| {
-        let route = a.store.active_route();
-        if form.times.len() != route.camps.len() {
-            return Err("error.timesPerCamp".into());
-        }
-        let (kills, fight_starts) = parse_reference_times(&form.times, &form.starts)?;
-        let (video_url, video_anchor) = parse_reference_video(&form.video_url, &form.video_anchor)?;
-        a.add_reference(Reference {
-            id: format!("ref-{}", now_ms()),
-            route_id: route.id,
-            name: reference_name(&form.name),
-            kills,
-            fight_start_sources: manual_sources(&fight_starts),
-            fight_starts,
-            video_url,
-            video_anchor,
-            video_offset: None,
-            champion: parse_champion(&form.champion),
-        });
-        Ok(())
-    })
+    with_app(&app, |a| a.save_reference(&form))
 }
 
 /// Turns a completed trial into a reference for its route and selects it.
@@ -1211,7 +1307,7 @@ fn reference_from_trial(app: Shared, trial_id: u64, name: String) -> Result<Snap
             return Err("error.referenceEarlyKill".into());
         }
         let reference = trial
-            .to_reference(format!("ref-{}", now_ms()), reference_name(&name))
+            .to_reference(a.new_id("ref"), reference_name(&name))
             .ok_or("error.referenceNotCompleted")?;
         a.add_reference(reference);
         Ok(())
@@ -1222,31 +1318,13 @@ fn reference_from_trial(app: Shared, trial_id: u64, name: String) -> Result<Snap
 /// route stay.
 #[tauri::command]
 fn update_reference(app: Shared, id: String, form: ReferenceForm) -> Result<Snapshot, FormError> {
-    with_app(&app, |a| {
-        a.store.update_reference(
-            &id,
-            reference_name(&form.name),
-            &form.champion,
-            &form.times,
-            &form.starts,
-            (&form.video_url, &form.video_anchor),
-        )?;
-        a.store.selected_reference = Some(id);
-        a.revisions.references += 1;
-        a.save();
-        Ok(())
-    })
+    with_app(&app, |a| a.update_reference(id, &form))
 }
 
 #[tauri::command]
 fn delete_reference(app: Shared, reference_id: String) -> Result<Snapshot, Msg> {
     with_app(&app, |a| {
-        a.store.references.retain(|r| r.id != reference_id);
-        if a.store.selected_reference.as_deref() == Some(&reference_id) {
-            a.store.selected_reference = None;
-        }
-        a.revisions.references += 1;
-        a.save();
+        a.delete_reference(&reference_id);
         Ok(())
     })
 }
@@ -1300,10 +1378,7 @@ fn reroute_trial(app: Shared, trial_id: u64, route_id: String) -> Result<Snapsho
 #[tauri::command]
 fn manual_split(app: Shared) -> Result<Snapshot, Msg> {
     with_app(&app, |a| {
-        if a.tracked().is_some() {
-            a.tracker.manual_split();
-            a.record(None);
-        }
+        a.manual_split();
         Ok(())
     })
 }
@@ -1311,10 +1386,7 @@ fn manual_split(app: Shared) -> Result<Snapshot, Msg> {
 #[tauri::command]
 fn undo_split(app: Shared) -> Result<Snapshot, Msg> {
     with_app(&app, |a| {
-        if a.tracked().is_some() {
-            a.tracker.undo();
-            a.record(None);
-        }
+        a.undo_split();
         Ok(())
     })
 }
@@ -1850,8 +1922,9 @@ mod tests {
             .map(|c| (c.trials, c.recordings, c.route, c.references))
     }
 
-    /// The window is told when a trial joins the review's list (it ends), and
-    /// not on every kill of a running one (DESIGN.md「状態と読み直し」).
+    /// The window is told when a trial joins the review's list (it ends) or
+    /// is first saved, and not on every kill of a running one (DESIGN.md
+    /// 「状態と読み直し」).
     #[test]
     fn the_window_is_told_what_changed_once() {
         let mut app = app("told");
@@ -1859,8 +1932,19 @@ mod tests {
         for s in one_kill() {
             app.observe(practice(s), 1, 0);
         }
-        // A trial in progress is in no list the window reads again.
+        // First saved with its first kill: it ends the span of the trial
+        // before it (`review::next_start`).
         assert_eq!(app.store.trials.len(), 1);
+        assert_eq!(told(&mut app), Some((true, false, false, false)));
+        // Its next kill changes no list the window reads again.
+        for s in one_kill_from(0.0)[2..].iter().map(|s| Sample {
+            game_time: s.game_time + 30.0,
+            gold: s.gold + 300.0,
+            ..*s
+        }) {
+            app.observe(practice(s), 1, 0);
+        }
+        assert_eq!(app.store.trials[0].kills.len(), 2);
         assert_eq!(told(&mut app), None);
         // A reset ends it: it is saved as aborted, a finished trial.
         for s in one_kill_from(80.0) {
@@ -1892,6 +1976,51 @@ mod tests {
             champion: None,
         });
         assert_eq!(told(&mut app), Some((false, false, false, true)));
+    }
+
+    /// Taking back the only kill leaves no trial: the copy saved with the
+    /// kill went to the history and, after a restart, stayed as aborted.
+    #[test]
+    fn undoing_the_only_kill_drops_the_saved_trial() {
+        let mut app = app("undo-only-kill");
+        for s in one_kill() {
+            app.observe(practice(s), 1, 0);
+        }
+        assert_eq!(app.store.trials.len(), 1);
+        let _ = told(&mut app);
+        app.undo_split();
+        assert!(app.store.trials.is_empty());
+        assert_eq!(told(&mut app), Some((true, false, false, false)));
+        assert!(Store::load(&app.path).trials.is_empty());
+    }
+
+    /// A run gives trial ids from its launch time up; the next run's ids
+    /// never land on them, even with the clock set back.
+    #[test]
+    fn trial_ids_after_a_restart_never_land_on_saved_ones() {
+        let first = app("ids-restart");
+        let mut store = first.store.clone();
+        let far = now_ms() + 3_600_000;
+        store.trials = vec![Trial {
+            id: far,
+            route_id: "blue-6".into(),
+            started_at: 0.0,
+            started_at_ms: Some(far),
+            kills: vec![60.0],
+            hits: vec![None],
+            status: model::TrialStatus::Aborted,
+            marks: Vec::new(),
+            recording: None,
+            champion: None,
+            excluded: false,
+        }];
+        store.save(&first.path).unwrap();
+        let mut app = App::new(first.path.clone(), None);
+        for s in one_kill() {
+            app.observe(practice(s), 1, 0);
+        }
+        let ids: Vec<u64> = app.store.trials.iter().map(|t| t.id).collect();
+        assert_eq!(ids, [far, far + 1]);
     }
 
     /// The running trial stays current once completed, until the reset, and

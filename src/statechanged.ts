@@ -10,9 +10,9 @@ import { type ReviewRecording, recordingClosed } from "./reviewvideo.ts";
 export const STATE_CHANGED = "state-changed";
 
 export type StateChanged = {
-  /** A finished trial was saved, deleted, moved, or excluded. */
+  /** A finished trial was saved, deleted, moved, or excluded; a trial was first saved or dropped. */
   trials: boolean;
-  /** A recording started, finished, or was deleted over the size limit. */
+  /** A recording started, could first be read, finished, or was deleted over the size limit. */
   recordings: boolean;
   /** Another route was selected, or a route was renamed or reordered. */
   route: boolean;
@@ -31,7 +31,8 @@ export function readsRecorded(change: StateChanged): boolean {
  * What the recording review reads again, with `open` the trial it shows:
  * - `list`: the picker's trials.
  * - `view`: the open trial (its recording may be gone, closed or changed,
- *   and its split columns follow the references).
+ *   it names its route, which may be renamed, and its split columns follow
+ *   the references).
  * - `toStart`: the open recording was being made and has closed, so the
  *   video stops at the trial's start once loaded.
  */
@@ -41,7 +42,7 @@ export function reviewReads(
 ): { list: boolean; view: boolean; toStart: boolean } {
   return {
     list: change.trials || change.recordings || change.route,
-    view: !!open && (change.trials || change.recordings || change.references),
+    view: !!open && (change.trials || change.recordings || change.route || change.references),
     toStart: !!open && recordingClosed(open.recording, change.making),
   };
 }

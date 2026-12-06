@@ -30,8 +30,9 @@ test("the open trial is read again when its recording may have changed or gone, 
   assert.equal(reviewReads({ ...nothing, trials: true }, open).view, true);
   // The split columns compare against the selected reference.
   assert.equal(reviewReads({ ...nothing, references: true }, open).view, true);
-  // Another route changes the picker, not the open trial.
-  assert.equal(reviewReads({ ...nothing, route: true }, open).view, false);
+  // The open trial names its route, which may have been renamed (the Rust
+  // model test, src-tauri/src/modeltest.rs, found it left with the old name).
+  assert.equal(reviewReads({ ...nothing, route: true }, open).view, true);
   // Nothing open, nothing to read.
   assert.equal(reviewReads({ ...nothing, recordings: true }, null).view, false);
 });

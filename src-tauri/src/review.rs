@@ -297,7 +297,7 @@ impl ReviewState {
     /// `making`, the recording being made, is read again every time: its
     /// timeline grows every two seconds, and a copy read earlier would leave
     /// the later trials in it outside the timeline.
-    fn refresh<'a>(
+    pub(crate) fn refresh<'a>(
         &mut self,
         root: Option<&Path>,
         making: Option<&'a str>,
@@ -472,13 +472,13 @@ pub fn review_trials(
     }))
 }
 
-fn finished(t: &Trial) -> bool {
+pub(crate) fn finished(t: &Trial) -> bool {
     !t.kills.is_empty() && t.status != TrialStatus::InProgress
 }
 
 /// The picker's trials, `recorded` telling which have a recording (the same
 /// test as `review_recorded`, which marks the history's "録画なし").
-fn review_list(
+pub(crate) fn review_list(
     store: &Store,
     open: Option<u64>,
     recorded: impl Fn(&Trial) -> bool,
@@ -534,7 +534,10 @@ fn trial_summary(t: &Trial, route: Option<Route>) -> TrialSummary {
 /// The recording a trial was linked to when it started, if it is still
 /// there. Trials from before this app recorded (linked to a LoL Guide
 /// recording or to none) have none.
-fn recording_of<'a>(trial: &Trial, recordings: &'a [Recording]) -> Option<&'a Recording> {
+pub(crate) fn recording_of<'a>(
+    trial: &Trial,
+    recordings: &'a [Recording],
+) -> Option<&'a Recording> {
     let id = trial.recording.as_ref()?;
     recordings.iter().find(|r| &r.id == id)
 }
@@ -562,7 +565,7 @@ pub fn review_recorded(
 }
 
 /// `review_recorded`'s answer for `store` and the recordings read.
-fn recorded_ids(store: &Store, recordings: &[Recording]) -> Vec<u64> {
+pub(crate) fn recorded_ids(store: &Store, recordings: &[Recording]) -> Vec<u64> {
     store
         .trials
         .iter()
@@ -609,8 +612,25 @@ fn with_trial(
     if trial != before {
         app.save();
     }
-    let next = next_start(&app.store.trials, &trial);
-    let time = trial_time(&app.store.trials, &trial, recordings);
+    let folder = recordings_dir(handle).as_deref().and_then(folder_name);
+    Ok(review_view(&app, recordings, folder, &trial))
+}
+
+/// The review of `trial`, a finished trial of the store, on the recordings read.
+pub(crate) fn review_view(
+    app: &crate::App,
+    recordings: &[Recording],
+    recordings_folder: Option<String>,
+    trial: &Trial,
+) -> ReviewView {
+    let camps = app
+        .store
+        .route(&trial.route_id)
+        .map(|r| r.camps)
+        .unwrap_or_default();
+    let recording = recording_of(trial, recordings);
+    let next = next_start(&app.store.trials, trial);
+    let time = trial_time(&app.store.trials, trial, recordings);
     let nearby = match (recording, time) {
         (None, Some(time)) => {
             let (before, after) = nearby_recordings(recordings, time.from_ms);
@@ -622,25 +642,25 @@ fn with_trial(
         _ => None,
     };
     let reference = app.store.active_reference(&trial.route_id);
-    let splits = trial_rows(&camps, &trial, reference);
-    Ok(ReviewView {
-        trial_id,
-        summary: trial_summary(&trial, app.store.route(&trial.route_id)),
+    let splits = trial_rows(&camps, trial, reference);
+    ReviewView {
+        trial_id: trial.id,
+        summary: trial_summary(trial, app.store.route(&trial.route_id)),
         loss: biggest_loss(&splits),
         breakdown: breakdown(&splits),
-        rows: review_rows(&camps, &trial, reference, recording),
+        rows: review_rows(&camps, trial, reference, recording),
         reference_name: reference.map(|r| r.name.clone()),
-        span: recording.and_then(|r| trial_span(&trial, next, r)),
+        span: recording.and_then(|r| trial_span(trial, next, r)),
         recording: recording.map(|r| RecordingView {
             id: r.id.clone(),
             video_path: r.video.clone(),
             started_at_ms: r.started_at_ms,
             live: app.recorder.making() == Some(r.id.as_str()),
         }),
-        recordings_folder: recordings_dir(handle).as_deref().and_then(folder_name),
+        recordings_folder,
         trial_time: time,
         nearby,
-    })
+    }
 }
 
 #[tauri::command]
