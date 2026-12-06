@@ -478,9 +478,12 @@ function showDeleted() {
 }
 
 window.addEventListener("DOMContentLoaded", () => {
-  void session.loadTrials();
+  // The list is read once the listener is there, so a change between the
+  // two is not lost (formal/record-trials/ReviewScreen.tla).
+  void listen<StateChanged>(STATE_CHANGED, (e) => void session.onStateChanged(e.payload)).then(() =>
+    session.loadTrials(),
+  );
   window.addEventListener("review-trial", (e) => void openFromHistory((e as CustomEvent<ReviewRequest>).detail));
-  void listen<StateChanged>(STATE_CHANGED, (e) => void session.onStateChanged(e.payload));
   // Written again in the language just chosen (src/main.ts sends it).
   window.addEventListener("language-changed", () => {
     void session.loadTrials();
