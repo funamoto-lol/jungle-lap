@@ -24,7 +24,7 @@ import { missingRecordingText, recordingText } from "./reviewtext";
 import { format, language, t } from "./i18n";
 import { type ReviewRequest, refreshRecorded, setReviewingRecording } from "./ownvideo";
 import { type ReviewRecording, ReviewVideo, recordingClosed, videoUrl } from "./reviewvideo";
-import { STATE_CHANGED, type StateChanged, reviewReads } from "./statechanged";
+import { STATE_CHANGED, type StateChanged, reviewReads, trialGone } from "./statechanged";
 
 // Reviewing a trial on its recording. Mirrors src-tauri/src/review.rs.
 type MarkKind = "attack_start" | "leave_start";
@@ -326,9 +326,32 @@ function showAt(seconds: number) {
   }
 }
 
+// open() calls so far: only the last call's answer is shown, as nothing
+// promises that answers come back in the order asked
+// (formal/record-trials/ReviewScreen.tla).
+let opened = 0;
+// The trial the last open() call asks for, until it is answered.
+let opening: number | undefined;
+
 async function open(trialId: number, rescan = false, toStart = false) {
+  const call = ++opened;
+  opening = trialId;
+  let v: ReviewView;
   try {
-    render(await invoke<ReviewView>("review_open", { trialId, rescan }));
+    v = await invoke<ReviewView>("review_open", { trialId, rescan });
+  } catch (err) {
+    if (call !== opened) return;
+    opening = undefined;
+    // Deleted after the last state change was handled, which left it to
+    // this call (onStateChanged).
+    if (trialGone(err)) closeDeleted();
+    else showError(err);
+    return;
+  }
+  if (call !== opened) return;
+  opening = undefined;
+  try {
+    render(v);
     // "これまでの試行で開く" follows the trial open here (src/main.ts).
     window.dispatchEvent(new CustomEvent("review-opened", { detail: { trialId } }));
     // The trial added outside the route's list goes once another is open.
@@ -502,11 +525,19 @@ async function openFromHistory({ trialId, at, scroll = true }: ReviewRequest) {
  */
 async function onStateChanged(change: StateChanged) {
   making = change.making;
-  const reads = reviewReads(change, view);
-  const ids = reads.list || reads.view ? await loadTrials() : null;
-  if (!view || !reads.view) return;
-  if (!ids || ids.has(view.trial_id)) {
-    await open(view.trial_id, false, reads.toStart);
+  // The trial shown, or being opened: an open() answered before the change
+  // but taken after this would show it as it was.
+  const target = opening ?? view?.trial_id;
+  const shown = target === undefined ? null : { recording: view?.trial_id === target ? view.recording : null };
+  const reads = reviewReads(change, shown);
+  const call = opened;
+  const ids = reads.list || reads.view ? await loadTrials(target) : null;
+  if (target === undefined || !reads.view) return;
+  // Another open() was called meanwhile: it reads the trial after the change
+  // and closes the review if the trial is gone.
+  if (call !== opened) return;
+  if (!ids || ids.has(target)) {
+    await open(target, false, reads.toStart);
     return;
   }
   closeDeleted();
@@ -528,6 +559,9 @@ function reopenIfClosed() {
 
 /** The open trial was deleted: empty the review and say so. */
 function closeDeleted() {
+  // An open() still under way is not shown when it answers.
+  opened++;
+  opening = undefined;
   view = null;
   setReviewingRecording(false);
   videoSource.forget();
@@ -542,9 +576,10 @@ function closeDeleted() {
 }
 
 window.addEventListener("DOMContentLoaded", () => {
-  void loadTrials();
+  // The list is read once the listener is there, so a change between the
+  // two is not lost (formal/record-trials/ReviewScreen.tla).
+  void listen<StateChanged>(STATE_CHANGED, (e) => void onStateChanged(e.payload)).then(() => loadTrials());
   window.addEventListener("review-trial", (e) => void openFromHistory((e as CustomEvent<ReviewRequest>).detail));
-  void listen<StateChanged>(STATE_CHANGED, (e) => void onStateChanged(e.payload));
   // Written again in the language just chosen (src/main.ts sends it).
   window.addEventListener("language-changed", () => {
     void loadTrials();

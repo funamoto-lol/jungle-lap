@@ -1,6 +1,6 @@
 ---
 name: verify-record-trials
-description: "Jungle Lap の「記録」の約束（記録オフのあいだと、試合の途中で記録を付けてから次の時間リセットまでは、試行を保存せず録画もしない）と、保存される試行の開始が直近の時間リセットの時刻であることを、TLA+ のモデル formal/record-trials で検査する。src-tauri/src/lib.rs の App::observe・App::record・App::set_record_trials・App::tracked・App::select_route、tracker.rs の Tracker::feed・close・disconnect・set_route、capture/mod.rs の Recorder::sample・stop、または poll の順番を変えるときに使う。"
+description: "Jungle Lap の「記録」の約束（記録オフのあいだと、試合の途中で記録を付けてから次の時間リセットまでは、試行を保存せず録画もしない）と、保存される試行の開始が直近の時間リセットの時刻であることを、TLA+ のモデル formal/record-trials で検査する。src-tauri/src/lib.rs の App::observe・App::record・App::set_record_trials・App::tracked・App::select_route、tracker.rs の Tracker::feed・close・disconnect・set_route、capture/mod.rs の Recorder::sample・stop、または poll の順番を変えるときに使う。画面が録画と試行を読み直す流れ（src/statechanged.ts、src/review.ts の onStateChanged・open・loadTrials・closeDeleted、src/ownvideo.ts の refreshRecorded、src/reviewvideo.ts、src-tauri/src/changes.rs）を変えるときも、同じ run.sh で ReviewScreen.tla を検査する。"
 ---
 
 # 「記録」の約束を検査する
@@ -70,9 +70,13 @@ git diff --stat "$(git log --format=%H -1 --grep='(#20)$' origin/main)" -- src-t
 ## 流し方
 
 ```sh
-./formal/record-trials/run.sh            # 4 つの規則（30 秒〜1 分）
-./formal/record-trials/run.sh --mutants  # 壊した版 10 個が 13 の組で落ちることも見る（約 1 分）
+./formal/record-trials/run.sh            # 4 つの規則と画面のモデル（約 2 分）
+./formal/record-trials/run.sh --mutants  # 壊した版が落ちることも見る（約 3 分）
+./formal/record-trials/run.sh --large    # 画面のモデルを試行 2・録画 2・操作 2 で（手元で、長い）
 ```
+
+画面のモデル（`ReviewScreen.tla`）が何を調べるかは `docs/state-matrix/recording-trial.md` の「モデルが守るもの」に書いた。
+画面の 2 つの部分（`main.ts` と `review.ts`）は別々に調べる（定数 `Windows`）。
 
 - TLC は tla2tools 1.7.4。`.mise.toml` に URL と sha256 で固定してあり、`mise install` で入る。`run.sh` も sha256 を確かめる。別の場所の jar は `TLA2TOOLS_JAR` で渡す。
 - Java 11 以上が `PATH` に要る。

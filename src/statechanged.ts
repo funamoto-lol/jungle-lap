@@ -22,6 +22,11 @@ export type StateChanged = {
   making: string | null;
 };
 
+/** Whether `err` (a rejected review command) says the trial is gone. */
+export function trialGone(err: unknown): boolean {
+  return (err as { key?: unknown } | null)?.key === "error.trialNotFound";
+}
+
 /** Whether the trials with a recording (src/ownvideo.ts) are asked again. */
 export function readsRecorded(change: StateChanged): boolean {
   return change.trials || change.recordings;
