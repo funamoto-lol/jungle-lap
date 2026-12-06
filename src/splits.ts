@@ -185,10 +185,14 @@ export function delta(seconds: number | null): string {
   return `<span class="${cls}">${signed(seconds)}</span>`;
 }
 
+/** Escapes text for both HTML element content and quoted attributes (DOM-free). */
 export function escapeHtml(text: string): string {
-  const el = document.createElement("span");
-  el.textContent = text;
-  return el.innerHTML;
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
 
 /** Why a cell that could hold a value is empty. */
@@ -198,17 +202,12 @@ type Gap = "own_start" | "ref_start" | "leave" | "previous_leave" | "first";
 function cell(value: string | null, reasons: (Gap | false)[]): string {
   if (value !== null) return value;
   const why = reasons.filter((r): r is Gap => r !== false);
-  return why.length ? `<span class="gap" title="${escapeAttr(why.map((r) => t(`gap.${r}`)).join(t("sep.sentence")))}">—</span>` : "";
-}
-
-/** `text` for an attribute in double quotes, without the DOM (the tests run without one). */
-export function escapeAttr(text: string): string {
-  return text.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return why.length ? `<span class="gap" title="${escapeHtml(why.map((r) => t(`gap.${r}`)).join(t("sep.sentence")))}">—</span>` : "";
 }
 
 function sourceTag(source: StartSource | null): string {
   if (source === null) return "";
-  return ` <span class="source" title="${escapeAttr(t(`source.${source}.title`))}">${t(`source.${source}`)}</span>`;
+  return ` <span class="source" title="${escapeHtml(t(`source.${source}.title`))}">${t(`source.${source}`)}</span>`;
 }
 
 /** One side's start is the first hit and the other's is not: travel and fight are off by about 0.7 s. */
@@ -216,7 +215,7 @@ function sourcesDiffer(row: SplitRow): boolean {
   return row.start_source !== null && row.ref_start_source !== null && (row.start_source === "hit") !== (row.ref_start_source === "hit");
 }
 
-const differentSources = () => `<span class="source" title="${escapeAttr(t("source.differ.title"))}">?</span>`;
+const differentSources = () => `<span class="source" title="${escapeHtml(t("source.differ.title"))}">?</span>`;
 
 export type SplitTableOptions<R> = {
   /** HTML after the own fight start, e.g. the detected hit when a mark replaced it. */
@@ -253,13 +252,13 @@ export function ownSeek(row: OwnSeeks, moment: OwnMoment): number | null {
 export function ownVideoLink(text: string, attrs: string | null, moment: OwnMoment): string {
   if (attrs === null) return text;
   const title = t("ownVideo.title", { moment: t(`moment.${moment}`), lead: OWN_LEAD[moment] });
-  return `<button type="button" class="link own-time" ${attrs} title="${escapeAttr(title)}">${text}</button>`;
+  return `<button type="button" class="link own-time" ${attrs} title="${escapeHtml(title)}">${text}</button>`;
 }
 
 /** A reference time that plays its video from `seconds` (src/refplayer.ts handles the click). */
 function refVideoLink(text: string, seconds: number | null, title: string): string {
   if (seconds === null) return text;
-  return `<button type="button" class="link ref-time" data-ref-video="${seconds}" title="${escapeAttr(title)}">${text}</button>`;
+  return `<button type="button" class="link ref-time" data-ref-video="${seconds}" title="${escapeHtml(title)}">${text}</button>`;
 }
 
 /** The latest cumulative delta and what it is up to: the route's end ("総合差") or a camp. */
@@ -423,7 +422,7 @@ export function splitTable<R extends SplitRow>(rows: R[], options: SplitTableOpt
     })
     .join("");
   const noRefStarts = hasRef && !refStarts ? `<p class="hint">${t("splits.noRefStarts")}</p>` : "";
-  const title = (key: Key) => ` title="${escapeAttr(t(key))}"`;
+  const title = (key: Key) => ` title="${escapeHtml(t(key))}"`;
   return `${breakdownLine(rows, options.breakdown)}${lossLine(rows, options)}${noRefStarts}<div class="table-scroll"><table>
     <thead><tr>
       <th rowspan="2" class="camp">${t("col.camp")}</th>
