@@ -407,6 +407,7 @@ const messages = {
   "review.recordingBefore": "直前の録画: {range}",
   "review.recordingAfter": "直後の録画: {range}",
   "review.recording": "録画 {id}（{started} 開始）",
+  "review.recordingLive": "録画中。ゲームを終えて録画が閉じると、ここで再生できる",
   "review.noVideoFolder": "ビデオフォルダが分からない",
   "review.noReference": "お手本なし",
   "review.comparing": "お手本「{name}」と比べる",

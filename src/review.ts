@@ -20,9 +20,10 @@ import {
 } from "./splits";
 import { layoutVideos, refVideoOption } from "./refplayer";
 import { errorParts } from "./errors";
-import { missingRecordingText } from "./reviewtext";
+import { missingRecordingText, recordingText } from "./reviewtext";
 import { format, language, t } from "./i18n";
 import { type ReviewRequest, refreshRecorded, setReviewingRecording } from "./ownvideo";
+import { type ReviewRecording, ReviewVideo, recordingClosed, videoUrl } from "./reviewvideo";
 
 // Reviewing a trial on its recording. Mirrors src-tauri/src/review.rs.
 type MarkKind = "attack_start" | "leave_start";
@@ -45,7 +46,7 @@ type RecordingTimes = { id: string; started_at_ms: number; ended_at_ms: number }
 type ReviewView = {
   trial_id: number;
   summary: TrialSummary;
-  recording: { id: string; video_path: string; started_at_ms: number } | null;
+  recording: (ReviewRecording & { started_at_ms: number }) | null;
   rows: ReviewRow[];
   loss: Loss | null;
   breakdown: Breakdown | null;
@@ -114,7 +115,7 @@ function attackTarget(v: ReviewView, seg: number, at: number): number {
 // lists the keys with the camp each mark would go to.
 function renderPlayhead() {
   const at = $<HTMLVideoElement>("review-video").currentTime;
-  const seg = view?.recording ? segmentAt(view, at) : null;
+  const seg = view && playable() ? segmentAt(view, at) : null;
   const target = view && seg !== null ? attackTarget(view, seg, at) : null;
   for (const tr of $("review-rows").querySelectorAll<HTMLElement>("tr[data-index]")) {
     const i = Number(tr.dataset.index);
@@ -122,8 +123,8 @@ function renderPlayhead() {
     tr.classList.toggle("a-target", i === target && i !== seg);
   }
   const keys = $("review-keys");
-  keys.hidden = !view?.recording;
-  if (!view?.recording) return;
+  keys.hidden = !playable();
+  if (!view || keys.hidden) return;
   const name = (i: number) => `<strong>${escapeHtml(campLabel(view!.rows[i].camp))}</strong>`;
   const items =
     seg === null || target === null
@@ -199,7 +200,11 @@ function nearbyText(v: ReviewView): string[] {
 }
 
 let view: ReviewView | null = null;
-let loadedVideo: string | null = null;
+const videoSource = new ReviewVideo();
+// Whether the open recording is still being made: shown but not played.
+let showingLive = false;
+// Whether the open recording can be played, marked and seeked now.
+const playable = () => !!view?.recording && !showingLive;
 // Where to seek once the newly loaded video can seek.
 let pendingSeek: number | null = null;
 // Whether to play from `pendingSeek` once it is reached.
@@ -246,23 +251,25 @@ function render(v: ReviewView) {
   view = v;
   setReviewingRecording(!!v.recording);
   const video = $<HTMLVideoElement>("review-video");
-  if (v.recording) {
-    if (loadedVideo !== v.recording.video_path) {
-      loadedVideo = v.recording.video_path;
-      video.src = convertFileSrc(v.recording.video_path);
-    }
-    const started = format("dateTimeLong")(new Date(v.recording.started_at_ms), language().locale);
-    setInfo(t("review.recording", { id: v.recording.id, started }));
-  } else {
-    loadedVideo = null;
+  const action = videoSource.show(v.recording);
+  showingLive = action.kind === "clear" && action.live;
+  if (action.kind === "load") {
+    video.src = videoUrl(convertFileSrc(action.path), action.version);
+  } else if (action.kind === "clear" && video.hasAttribute("src")) {
     video.removeAttribute("src");
     video.load();
+  }
+  if (v.recording) {
+    const started = format("dateTimeLong")(new Date(v.recording.started_at_ms), language().locale);
+    setInfo(recordingText(v.recording.id, started, showingLive));
+  } else {
     renderMissing(v);
   }
   const nearby = v.recording ? [] : nearbyText(v);
   $("review-nearby").innerHTML = nearby.map((line) => `<li>${escapeHtml(line)}</li>`).join("");
   $("review-nearby").hidden = !nearby.length;
-  video.hidden = !v.recording;
+  // A recording being made is not played: the player would sit at 0:00.
+  video.hidden = !playable();
   layoutVideos();
   const summary =
     v.reference_name === null ? t("review.noReference") : t("review.comparing", { name: escapeHtml(v.reference_name) });
@@ -272,9 +279,9 @@ function render(v: ReviewView) {
       rowAttrs,
       loss: v.loss,
       breakdown: v.breakdown,
-      lossAction: v.recording ? lossAction : undefined,
+      lossAction: playable() ? lossAction : undefined,
       refVideo: refVideoOption(),
-      ownVideo: v.recording ? ownVideo : undefined,
+      ownVideo: playable() ? ownVideo : undefined,
     });
   renderSpan();
 }
@@ -282,7 +289,7 @@ function render(v: ReviewView) {
 // Shows where the trial lies on the video and whether playback is inside it.
 function renderSpan() {
   const video = $<HTMLVideoElement>("review-video");
-  const span = view?.recording ? view.span : null;
+  const span = view && playable() ? view.span : null;
   $("review-span").hidden = !span;
   renderPlayhead();
   if (!span) return;
@@ -329,6 +336,7 @@ async function open(trialId: number, rescan = false, toStart = false) {
     showNote(null);
     if (toStart && view?.recording && view.span) showAt(view.span.seek);
     showError(null);
+    reopenIfClosed();
   } catch (err) {
     showError(err);
   }
@@ -415,7 +423,7 @@ async function loadTrials(open = view?.trial_id, rescan = false): Promise<Set<nu
 }
 
 async function mark(kind: MarkKind, next: boolean) {
-  if (!view?.recording) return;
+  if (!view || !playable()) return;
   const videoS = $<HTMLVideoElement>("review-video").currentTime;
   const seg = segmentAt(view, videoS);
   try {
@@ -479,7 +487,7 @@ async function openFromHistory({ trialId, at, scroll = true }: ReviewRequest) {
   } finally {
     quietInfo = false;
   }
-  const row = at && view?.recording && view.trial_id === trialId ? view.rows[at.row] : undefined;
+  const row = at && view && playable() && view.trial_id === trialId ? view.rows[at.row] : undefined;
   const seconds = row && at ? ownSeek(row, at.moment) : null;
   if (seconds !== null) seek(seconds);
 }
@@ -491,6 +499,7 @@ type SnapshotPart = {
   route: { id: string };
   current: { id: number; status: string } | null;
   history: { id: number }[];
+  recording: { recording: string | null };
 };
 
 // The split columns compare against the selected reference, so follow its changes.
@@ -498,6 +507,8 @@ let referencesKey: string | null = null;
 // The list follows the header's route, and takes a trial as soon as it ends,
 // to review it right after the run.
 let trialsKey: string | null = null;
+// The closed recording being read again, so later snapshots do not ask twice.
+let reopening: string | null = null;
 function onSnapshot(s: SnapshotPart) {
   const key = JSON.stringify([s.references, s.reference_id]);
   if (referencesKey !== null && key !== referencesKey && view) void open(view.trial_id);
@@ -505,6 +516,21 @@ function onSnapshot(s: SnapshotPart) {
   const trials = JSON.stringify([s.route.id, s.current?.id, s.current?.status, s.history.map((h) => h.id)]);
   if (trialsKey !== null && trials !== trialsKey) void loadTrials();
   trialsKey = trials;
+  making = s.recording.recording;
+  reopenIfClosed();
+}
+
+// The recording being made as the last snapshot said; undefined before one.
+let making: string | null | undefined;
+
+// The recording shown while being made closed (recording.json is ready):
+// reads the trial again, which loads the finished file, without a restart.
+// Also run after a trial is read, in case the snapshot saying so came first.
+function reopenIfClosed() {
+  if (!view?.recording || making === undefined || !recordingClosed(view.recording, making)) return;
+  if (reopening === view.recording.id) return;
+  reopening = view.recording.id;
+  void open(view.trial_id, false, true).finally(() => (reopening = null));
 }
 
 window.addEventListener("DOMContentLoaded", () => {
@@ -526,7 +552,8 @@ window.addEventListener("DOMContentLoaded", () => {
     }
     view = null;
     setReviewingRecording(false);
-    loadedVideo = null;
+    videoSource.forget();
+    showingLive = false;
     const video = $<HTMLVideoElement>("review-video");
     video.removeAttribute("src");
     video.load();
@@ -547,6 +574,8 @@ window.addEventListener("DOMContentLoaded", () => {
   $("review-refresh").addEventListener("click", async () => {
     // Reads the recordings again once; the rest use what it read.
     await loadTrials(view?.trial_id, true);
+    // The video is loaded again too, in case its last load failed.
+    videoSource.forget();
     if (view) await open(view.trial_id);
     await refreshRecorded();
   });
@@ -568,11 +597,11 @@ window.addEventListener("DOMContentLoaded", () => {
   $("review-rows").addEventListener("click", (e) => {
     // A row, or the button that plays where the most time was lost.
     const target = (e.target as HTMLElement).closest<HTMLElement>("[data-seek]");
-    if (target) seek(Number(target.dataset.seek));
+    if (target && playable()) seek(Number(target.dataset.seek));
   });
   document.addEventListener("keydown", (e) => {
     const target = e.target as HTMLElement;
-    if (!view?.recording || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!playable() || e.ctrlKey || e.metaKey || e.altKey) return;
     // Typing in a field, or reading the guide over the review, is not marking.
     if (target.closest("input, select, textarea, dialog")) return;
     const video = $<HTMLVideoElement>("review-video");

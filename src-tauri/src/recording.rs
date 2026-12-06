@@ -9,7 +9,9 @@
 //!   (milliseconds into `video.mp4`), `gameTime` (seconds, the raw clock of
 //!   the Live Client Data API, so practice-tool resets do not rewind it),
 //!   `gold` (current gold) and `level`.
-//! - `video.mp4` next to them (fragmented, so readable while unfinished).
+//! - `video.mp4` next to them (fragmented, so a crash leaves it playable).
+//!   The window does not play one still being made: the player sat at 0:00
+//!   on it, so the review waits for it to close (`RecordingView::live`).
 //!
 //! A trial is linked to its recording by id when it starts
 //! (`Trial::recording`); nothing is matched after the fact.
