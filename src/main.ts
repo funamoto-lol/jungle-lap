@@ -13,7 +13,6 @@ import {
   clock,
   dateTime,
   deltaSummary,
-  escapeAttr,
   escapeHtml,
   installDetailToggle,
   routeName,
@@ -155,7 +154,7 @@ function setOptions(select: HTMLSelectElement, options: [string, string][], sele
   const key = JSON.stringify(options);
   if (select.dataset.key !== key) {
     select.innerHTML = options
-      .map(([value, label]) => `<option value="${escapeAttr(value)}">${escapeHtml(label)}</option>`)
+      .map(([value, label]) => `<option value="${escapeHtml(value)}">${escapeHtml(label)}</option>`)
       .join("");
     select.dataset.key = key;
   }
@@ -188,12 +187,12 @@ function keptKills(trial: TrialView): number {
  */
 function earlyKillNote(trial: TrialView): string {
   if (trial.ignored_kills === 0) return "";
-  return `<span class="gap" title="${escapeAttr(t("trial.earlyKill.title", { count: trial.ignored_kills }))}">${t("trial.earlyKill")}</span>`;
+  return `<span class="gap" title="${escapeHtml(t("trial.earlyKill.title", { count: trial.ignored_kills }))}">${t("trial.earlyKill")}</span>`;
 }
 
 /** The "集計外" mark in a history entry's summary; the switch is inside the entry. */
 function excludedBadge(trial: TrialView): string {
-  return trial.excluded ? ` <span class="excluded-badge" title="${escapeAttr(t("excluded.title"))}">${t("excluded.badge")}</span>` : "";
+  return trial.excluded ? ` <span class="excluded-badge" title="${escapeHtml(t("excluded.title"))}">${t("excluded.badge")}</span>` : "";
 }
 
 /** The "集計に入れる" switch above a finished trial's table in the history. */
@@ -414,7 +413,7 @@ function render(s: Snapshot) {
           const lacks = finished && lacksRecording(id);
           const review =
             finished && !lacks
-              ? `<button type="button" class="link" data-review="${id}" title="${escapeAttr(t("trial.watch.title"))}">${t("trial.watch")}</button>`
+              ? `<button type="button" class="link" data-review="${id}" title="${escapeHtml(t("trial.watch.title"))}">${t("trial.watch")}</button>`
               : "";
           const head = trialHead(trial).map(escapeHtml);
           const line = [
@@ -424,13 +423,13 @@ function render(s: Snapshot) {
             deltaSummary(trial.rows),
             earlyKillNote(trial),
           ];
-          const menu = escapeAttr(t("trial.menu"));
+          const menu = escapeHtml(t("trial.menu"));
           // The actions sit in the line above 800px; at 800 and below they
           // fold into a "…" menu (a popover) so the line does not wrap.
           return `<details data-id="${id}"${openTrials.has(id) ? " open" : ""}${trial.excluded ? ` class="excluded"` : ""}>
             <summary>${line.filter(Boolean).join(t("sep.item"))}${
-              lacks ? ` <span class="no-recording" title="${escapeAttr(t("trial.noRecording.title"))}">${t("trial.noRecording")}</span>` : ""
-            }${excludedBadge(trial)}<button type="button" class="link row-menu-toggle" data-row-menu="trial-menu-${id}" style="anchor-name: --trial-menu-${id}" aria-label="${menu}" aria-haspopup="menu" aria-expanded="false" title="${menu}">…</button><span class="row-menu" id="trial-menu-${id}" style="position-anchor: --trial-menu-${id}" popover><span class="row-menu-title">${head.join(t("sep.item"))}</span>${review}<button type="button" class="link" data-edit-trial="reroute" data-trial="${id}" title="${escapeAttr(t("trial.reroute.title"))}">${t("trial.reroute")}</button><button type="button" class="link danger" data-edit-trial="delete" data-trial="${id}" title="${escapeAttr(t("trial.delete.title"))}">${t("common.delete")}</button></span></summary>
+              lacks ? ` <span class="no-recording" title="${escapeHtml(t("trial.noRecording.title"))}">${t("trial.noRecording")}</span>` : ""
+            }${excludedBadge(trial)}<button type="button" class="link row-menu-toggle" data-row-menu="trial-menu-${id}" style="anchor-name: --trial-menu-${id}" aria-label="${menu}" aria-haspopup="menu" aria-expanded="false" title="${menu}">…</button><span class="row-menu" id="trial-menu-${id}" style="position-anchor: --trial-menu-${id}" popover><span class="row-menu-title">${head.join(t("sep.item"))}</span>${review}<button type="button" class="link" data-edit-trial="reroute" data-trial="${id}" title="${escapeHtml(t("trial.reroute.title"))}">${t("trial.reroute")}</button><button type="button" class="link danger" data-edit-trial="delete" data-trial="${id}" title="${escapeHtml(t("trial.delete.title"))}">${t("common.delete")}</button></span></summary>
             ${includeRow(trial)}${splitTable(trial.rows, { loss: trial.loss, breakdown: trial.breakdown, refVideo, ownVideo: ownVideo(trial) })}
           </details>`;
         })
@@ -488,8 +487,13 @@ function renderStats(s: Snapshot) {
   setOptions($("stats-period"), periods(), periodValue(filter.period));
   $<HTMLInputElement>("stats-aborted").checked = filter.include_aborted;
   $("stats-body").innerHTML = statsBody(s.stats, filter);
-  const names = s.stats.champions.map((n) => `<option value="${escapeAttr(n)}"></option>`).join("");
-  if ($("champion-names").innerHTML !== names) $("champion-names").innerHTML = names;
+  const names = s.stats.champions.map((n) => `<option value="${escapeHtml(n)}"></option>`).join("");
+  // Compare the generated strings, not innerHTML: the browser does not give back `'` as `&#39;`.
+  const championNames = $("champion-names");
+  if (championNames.dataset.key !== names) {
+    championNames.innerHTML = names;
+    championNames.dataset.key = names;
+  }
 }
 
 /** Whether the trend's trial table is unfolded; the table is rebuilt when the trend changes. */

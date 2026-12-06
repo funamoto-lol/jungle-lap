@@ -17,7 +17,7 @@ test("each reference lists its facts, then 直す, then 消す on the right", ()
   assert.ok(edit > 0 && del > edit);
   assert.match(html, /class="link danger" data-reference-edit="delete"/);
   // Names are escaped; a reference without facts has none.
-  assert.match(html, /<li><span class="row-main"><strong>&#60;b&#62;&#34;B&#34;<\/strong> <\/span><span class="row-actions">/);
+  assert.match(html, /<li><span class="row-main"><strong>&lt;b&gt;&quot;B&quot;<\/strong> <\/span><span class="row-actions">/);
   assert.equal(referenceListHtml([], null), "");
 });
 

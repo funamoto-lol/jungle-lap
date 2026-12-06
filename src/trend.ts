@@ -1,7 +1,7 @@
 // The trend section: a route's clear time over its completed trials, the
 // first trials against the latest, and the same per segment.
 import { decimal, t } from "./i18n/index.ts";
-import { type Camp, NOISE, campLabel, cellSeconds, clock, dateTime, delta, signed, tile, tileRow } from "./splits.ts";
+import { type Camp, NOISE, campLabel, cellSeconds, clock, dateTime, delta, escapeHtml, signed, tile, tileRow } from "./splits.ts";
 import type { ChampionFilter } from "./stats.ts";
 
 // Mirrors the Rust types in src-tauri/src/trend.rs and `TrendView` in src-tauri/src/lib.rs.
@@ -49,11 +49,6 @@ export type Trend = {
 export function countOptions(n: number): [string, string][] {
   const counts = [...new Set([1, 2, 3, 5, 10, n])].sort((a, b) => a - b);
   return counts.map((c) => [String(c), t("trend.n.option", { count: c })]);
-}
-
-// Without the DOM, so the tests can run it.
-function escape(text: string): string {
-  return text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 }
 
 /** Seconds in a table cell: the unit is in the column head. */
@@ -140,7 +135,7 @@ export function trendChart(trend: Trend, width: number): string {
     trend.reference === null
       ? ""
       : `<line class="reference" x1="${pad.left}" x2="${pad.left + plotW}" y1="${f(y(trend.reference))}" y2="${f(y(trend.reference))}"/>` +
-        `<text class="reference-label" x="${pad.left + plotW + 6}" y="${f(y(trend.reference) - 3)}" text-anchor="start"><tspan>${escape(t("header.reference"))}</tspan><tspan x="${pad.left + plotW + 6}" dy="1.2em">${clock(trend.reference)}</tspan></text>`;
+        `<text class="reference-label" x="${pad.left + plotW + 6}" y="${f(y(trend.reference) - 3)}" text-anchor="start"><tspan>${escapeHtml(t("header.reference"))}</tspan><tspan x="${pad.left + plotW + 6}" dy="1.2em">${clock(trend.reference)}</tspan></text>`;
   const line =
     points.length > 1
       ? `<polyline class="line" points="${points.map((p) => `${f(x(p.number))},${f(y(p.clear))}`).join(" ")}"/>`
@@ -150,7 +145,7 @@ export function trendChart(trend: Trend, width: number): string {
     .filter((trial) => trial.excluded)
     .map(
       (trial) =>
-        `<text class="excluded-mark" x="${f(x(trial.number))}" y="${f(bottom - 4)}" text-anchor="middle"><title>${escape(t("trend.excludedMark", { number: trial.number }))}</title>×</text>`,
+        `<text class="excluded-mark" x="${f(x(trial.number))}" y="${f(bottom - 4)}" text-anchor="middle"><title>${escapeHtml(t("trend.excludedMark", { number: trial.number }))}</title>×</text>`,
     )
     .join("");
   const dots = points
@@ -165,7 +160,7 @@ export function trendChart(trend: Trend, width: number): string {
           ? `<circle class="mark-thick" cx="${cx}" cy="${cy}" r="6"/>`
           : `<circle class="mark" cx="${cx}" cy="${cy}" r="4"/>`;
       const label = pointLabel(trend, p);
-      return `<g class="point" data-trial="${p.id}" tabindex="0" role="button" aria-label="${escape(label)}"><title>${escape(t("trend.point.title", { label }))}</title><circle class="hit" cx="${cx}" cy="${cy}" r="12"/><circle class="focus-ring" cx="${cx}" cy="${cy}" r="${best ? 12 : 10}"/>${shape}</g>`;
+      return `<g class="point" data-trial="${p.id}" tabindex="0" role="button" aria-label="${escapeHtml(label)}"><title>${escapeHtml(t("trend.point.title", { label }))}</title><circle class="hit" cx="${cx}" cy="${cy}" r="12"/><circle class="focus-ring" cx="${cx}" cy="${cy}" r="${best ? 12 : 10}"/>${shape}</g>`;
     })
     .join("");
   // Names of the special points. The best is the lowest point, so the line
@@ -198,12 +193,12 @@ export function trendChart(trend: Trend, width: number): string {
       `<text class="point-name" x="${f(nx)}" y="${f(place === "below" ? below : py - 13)}" text-anchor="${anchor}">${text}</text>`,
     );
   };
-  if (bestP && latestP && bestP === latestP) name(bestP, escape(t("trend.bestAndLatest")), "below");
+  if (bestP && latestP && bestP === latestP) name(bestP, escapeHtml(t("trend.bestAndLatest")), "below");
   else {
-    if (bestP) name(bestP, escape(t("trend.best")), "below");
-    if (latestP) name(latestP, escape(t("trend.latest")), y(latestP.clear) - 13 < pad.top - 8 ? "below" : "above");
+    if (bestP) name(bestP, escapeHtml(t("trend.best")), "below");
+    if (latestP) name(latestP, escapeHtml(t("trend.latest")), y(latestP.clear) - 13 < pad.top - 8 ? "below" : "above");
   }
-  return `<svg class="trend-chart" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escape(t("trend.chart.label"))}">
+  return `<svg class="trend-chart" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHtml(t("trend.chart.label"))}">
     ${yTicks.join("")}${xTicks.join("")}
     ${reference}${line}${gaps}${dots}${names.join("")}
   </svg>`;
@@ -292,10 +287,10 @@ export function segmentTable(trend: Trend, routeCamps: Camp[]): string {
   const head = [
     `<th class="camp">${t("col.segment")}</th>`,
     n > 0 ? `<th class="group-start">${t("trend.col.first", { count: n })}</th><th>${t("trend.col.recent", { count: n })}</th>` : "",
-    `<th${n > 0 ? "" : ` class="group-start"`} title="${escape(t("trend.col.best.title"))}">${t("trend.col.best")}</th>`,
+    `<th${n > 0 ? "" : ` class="group-start"`} title="${escapeHtml(t("trend.col.best.title"))}">${t("trend.col.best")}</th>`,
     hasRef ? `<th class="group-start">${t("trend.col.ref")}</th>` : "",
-    n > 0 && hasRef ? `<th class="group-start primary" title="${escape(t("trend.col.vsRef.title"))}">${t("trend.col.vsRef")}</th>` : "",
-    n > 0 ? `<th${hasRef ? "" : ` class="group-start"`} title="${escape(t("trend.col.change.title"))}">${t("trend.col.change")}</th>` : "",
+    n > 0 && hasRef ? `<th class="group-start primary" title="${escapeHtml(t("trend.col.vsRef.title"))}">${t("trend.col.vsRef")}</th>` : "",
+    n > 0 ? `<th${hasRef ? "" : ` class="group-start"`} title="${escapeHtml(t("trend.col.change.title"))}">${t("trend.col.change")}</th>` : "",
   ].join("");
   // Both deltas grey out by the same rule; only the one against the reference
   // is coloured (DESIGN.md「色」), so the legend says why 最初から is black.
@@ -306,8 +301,8 @@ export function segmentTable(trend: Trend, routeCamps: Camp[]): string {
 
 /** The "集計に入れる" switch of a finished trial; unchecked leaves it out of the stats and the trend. */
 export function includeSwitch(id: number, excluded: boolean, label: { text?: string; aria?: string } = {}): string {
-  const aria = label.aria ? ` aria-label="${escape(label.aria)}"` : "";
-  return `<label class="include" title="${escape(t("include.title"))}"><input type="checkbox" data-include="${id}"${excluded ? "" : " checked"}${aria} />${label.text ? ` ${label.text}` : ""}</label>`;
+  const aria = label.aria ? ` aria-label="${escapeHtml(label.aria)}"` : "";
+  return `<label class="include" title="${escapeHtml(t("include.title"))}"><input type="checkbox" data-include="${id}"${excluded ? "" : " checked"}${aria} />${label.text ? ` ${label.text}` : ""}</label>`;
 }
 
 /**
@@ -342,16 +337,16 @@ export function trialTable(
     .reverse()
     .map((trial) => {
       const marks = [
-        trial.excluded ? `<span class="excluded-badge" title="${escape(t("excluded.title"))}">${t("excluded.badge")}</span>` : "",
+        trial.excluded ? `<span class="excluded-badge" title="${escapeHtml(t("excluded.title"))}">${t("excluded.badge")}</span>` : "",
         trial.id === trend.best_id ? `<span class="trend-badge">${t("trend.best")}</span>` : "",
         trial.id === trend.latest_id ? `<span class="trend-badge">${t("trend.latest")}</span>` : "",
       ].join("");
       const title = t("trend.open.title", { where: t(`trend.where.${where(trial.id)}`) });
       return `<tr data-trend-row="${trial.id}"${trial.excluded ? ` class="excluded"` : ""}>
-        <td class="camp"><button type="button" class="link trial-no" data-goto="${trial.id}" title="${escape(title)}">#${trial.number}</button>${marks}</td>
+        <td class="camp"><button type="button" class="link trial-no" data-goto="${trial.id}" title="${escapeHtml(title)}">#${trial.number}</button>${marks}</td>
         <td class="include-cell">${includeSwitch(trial.id, trial.excluded, { aria: t("trend.include.aria", { number: trial.number }) })}</td>
         <td class="text">${trialDate(trial.started_at_ms)}</td>
-        <td class="text">${escape(trial.champion ?? "")}</td>
+        <td class="text">${escapeHtml(trial.champion ?? "")}</td>
         <td class="clear group-start">${clock(trial.clear)}</td>
         ${trial.segments.map((s) => `<td>${decimal(s)}</td>`).join("")}
       </tr>`;
@@ -361,9 +356,9 @@ export function trialTable(
     <summary>${t("trend.trials.summary", { count: trend.trials.length })}</summary>
     <div class="table-scroll"><table class="trend-table">
       <thead><tr>
-        <th class="camp">${t("trend.col.number")}</th><th class="text" title="${escape(t("trend.col.include.title"))}">${t("include.label")}</th><th class="text">${t("trend.col.date")}</th><th class="text">${t("trend.col.champion")}</th><th class="group-start">${t("trend.col.clear")}</th>
+        <th class="camp">${t("trend.col.number")}</th><th class="text" title="${escapeHtml(t("trend.col.include.title"))}">${t("include.label")}</th><th class="text">${t("trend.col.date")}</th><th class="text">${t("trend.col.champion")}</th><th class="group-start">${t("trend.col.clear")}</th>
         ${routeCamps
-          .map((c) => `<th title="${escape(t("trend.col.campSegment.title", { camp: campLabel(c) }))}">${t("trend.col.campSeconds", { camp: campLabel(c) })}</th>`)
+          .map((c) => `<th title="${escapeHtml(t("trend.col.campSegment.title", { camp: campLabel(c) }))}">${t("trend.col.campSeconds", { camp: campLabel(c) })}</th>`)
           .join("")}
       </tr></thead>
       <tbody>${rows}</tbody>
