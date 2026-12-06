@@ -124,7 +124,7 @@ screen() {
       -e "s/Windows = {\"main\", \"review\"}/Windows = {\"$part\"}/" >"$cfg"
   if $large; then
     sed -i.bak -e 's/Trials = {1}/Trials = {1, 2}/' -e 's/Recs = {1}/Recs = {1, 2}/' \
-      -e 's/MaxUser = 1/MaxUser = 2/' "$cfg"
+      -e 's/MaxUser = 1/MaxUser = 2/' -e 's/QuietRefresh = TRUE/QuietRefresh = FALSE/' "$cfg"
   fi
   printf 'SPECIFICATION Spec\nINVARIANTS %s\nCHECK_DEADLOCK FALSE\n' "$*" >>"$cfg"
   (cd "$work" && java -XX:+UseParallelGC -cp "$jar" tlc2.TLC -workers "$workers" \
@@ -140,7 +140,7 @@ screen() {
   fi
 }
 
-rules="LinkOnly PlaysOnlyClosed SettlesToMatch"
+rules="LinkOnly PlaysOnlyClosed SettlesToMatch InTrial KeepsPlace"
 echo "Screen ($($large && echo large || echo small)):"
 for part in main review; do
   got="$(screen "$part" none auto $rules)"
@@ -160,7 +160,8 @@ if $mutants; then
     ask_on_trials_only:main:SettlesToMatch recorded_any_order:main:SettlesToMatch \
     open_any_order:review:SettlesToMatch state_any_open:review:SettlesToMatch \
     listen_after_load:review:SettlesToMatch no_live:review:PlaysOnlyClosed \
-    same_url:review:SettlesToMatch; do
+    same_url:review:SettlesToMatch reload_anywhere:review:InTrial \
+    reload_to_start:review:KeepsPlace; do
     mutation="${triple%%:*}" rest="${triple#*:}"
     part="${rest%%:*}" rule="${rest#*:}"
     # One worker: the breadth-first search, and so the trace, is the same every run.

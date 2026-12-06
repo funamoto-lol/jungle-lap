@@ -20,8 +20,9 @@ use serde_json::Value;
 
 use crate::capture::{self, fake};
 use crate::live::{self, Reading};
-use crate::model::{Camp, TrialStatus, builtin_routes};
+use crate::model::{Camp, Trial, TrialStatus, builtin_routes};
 use crate::review::{self, ReviewState};
+use crate::store::Store;
 use crate::tracker::{DetectConfig, Sample};
 use crate::{App, DISCONNECT_AFTER, ReferenceForm};
 
@@ -1471,6 +1472,15 @@ impl Harness {
         if running != expected {
             return Err(format!("running {running:?}, expected {expected:?}"));
         }
+        // The file holds the trials the app holds: one left running by the
+        // last run is aborted in the file too, not only once it is read.
+        let saved = saved_trials(&self.dir.join("store.json"));
+        if saved != app.store.trials {
+            return Err(format!(
+                "saved trials\n  {saved:?}\nheld\n  {:?}",
+                app.store.trials
+            ));
+        }
         let disk = on_disk(&self.root);
         let expected: Vec<(String, bool)> = m
             .recordings
@@ -1516,6 +1526,15 @@ impl Drop for Harness {
 
 fn pick(i: usize, len: usize) -> Option<usize> {
     (len > 0).then(|| i % len)
+}
+
+/// The trials in the store file as written, without what `Store::load` does
+/// to them on reading; none before the file is first written.
+fn saved_trials(path: &Path) -> Vec<Trial> {
+    match std::fs::read_to_string(path) {
+        Ok(text) => serde_json::from_str::<Store>(&text).unwrap().trials,
+        Err(_) => Vec::new(),
+    }
 }
 
 /// This app's recordings under `root`, oldest first, and whether each is ready.
