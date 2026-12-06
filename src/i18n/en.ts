@@ -415,6 +415,7 @@ const messages: Record<Key, Message> = {
   "review.recordingAfter": "Recording after: {range}",
   "review.recording": "Recording {id} (started {started})",
   "review.recordingLive": "Still recording. It plays here once the game ends and the recording closes",
+  "review.videoFailed": "Can't play this recording. The file is broken or cut off. Pick the run again or press ‘Reload’ to load it again.",
   "review.noVideoFolder": "Videos folder unknown",
   "review.noReference": "No reference",
   "review.comparing": "Compared with reference {name}",

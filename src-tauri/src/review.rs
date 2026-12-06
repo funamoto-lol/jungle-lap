@@ -294,9 +294,13 @@ impl ReviewState {
 
     /// The recordings under `root`, read again when the recorder started or
     /// finished one, plus any of `wanted` (trials' recording ids) missing.
+    /// `making`, the recording being made, is read again every time: its
+    /// timeline grows every two seconds, and a copy read earlier would leave
+    /// the later trials in it outside the timeline.
     fn refresh<'a>(
         &mut self,
         root: Option<&Path>,
+        making: Option<&'a str>,
         wanted: impl IntoIterator<Item = &'a str>,
     ) -> &[Recording] {
         let now = self.changes.load(Ordering::Acquire);
@@ -308,21 +312,44 @@ impl ReviewState {
             .recordings
             .get_or_insert_with(|| root.map(recording::scan).unwrap_or_default());
         if let Some(root) = root {
-            load_wanted(recordings, root, wanted);
+            if let Some(id) = making {
+                recordings.retain(|r| r.id != id);
+            }
+            load_wanted(recordings, root, wanted.into_iter().chain(making));
         }
         recordings
     }
 }
 
-/// The recording ids the store's trials are linked to.
-fn linked_ids(app: &Apps) -> Result<Vec<String>, Msg> {
-    let app = app.lock().map_err(Msg::internal)?;
-    Ok(app
-        .store
-        .trials
-        .iter()
-        .filter_map(|t| t.recording.clone())
-        .collect())
+/// What the review reads of the app before taking its own lock.
+struct Linked {
+    /// The recording ids the store's trials are linked to.
+    ids: Vec<String>,
+    /// The recording being made (`Recorder::making`).
+    making: Option<String>,
+}
+
+impl Linked {
+    fn read(app: &Apps) -> Result<Self, Msg> {
+        let app = app.lock().map_err(Msg::internal)?;
+        Ok(Self {
+            ids: app
+                .store
+                .trials
+                .iter()
+                .filter_map(|t| t.recording.clone())
+                .collect(),
+            making: app.recorder.making().map(Into::into),
+        })
+    }
+
+    fn refresh<'a>(&'a self, state: &'a mut ReviewState, root: Option<&Path>) -> &'a [Recording] {
+        state.refresh(
+            root,
+            self.making.as_deref(),
+            self.ids.iter().map(String::as_str),
+        )
+    }
 }
 
 #[derive(Serialize)]
@@ -432,13 +459,13 @@ pub fn review_trials(
     rescan: bool,
 ) -> Result<ReviewTrials, Msg> {
     // Taken and let go before the review lock, which is held across the app lock.
-    let wanted = linked_ids(&app)?;
+    let linked = Linked::read(&app)?;
     let mut state = state.lock().map_err(Msg::internal)?;
     if rescan {
         state.recordings = None;
     }
     let root = recordings_dir(&handle);
-    let recordings = state.refresh(root.as_deref(), wanted.iter().map(String::as_str));
+    let recordings = linked.refresh(&mut state, root.as_deref());
     let app = app.lock().map_err(Msg::internal)?;
     Ok(review_list(&app.store, open, |t| {
         recording_of(t, recordings).is_some()
@@ -523,13 +550,13 @@ pub fn review_recorded(
     rescan: bool,
 ) -> Result<Vec<u64>, Msg> {
     // Taken and let go before the review lock, which is held across the app lock.
-    let wanted = linked_ids(&app)?;
+    let linked = Linked::read(&app)?;
     let mut state = state.lock().map_err(Msg::internal)?;
     if rescan {
         state.recordings = None;
     }
     let root = recordings_dir(&handle);
-    let recordings = state.refresh(root.as_deref(), wanted.iter().map(String::as_str));
+    let recordings = linked.refresh(&mut state, root.as_deref());
     let app = app.lock().map_err(Msg::internal)?;
     Ok(recorded_ids(&app.store, recordings))
 }
@@ -554,11 +581,11 @@ fn with_trial(
     f: impl FnOnce(&mut Trial, &[Camp], Option<&Recording>) -> Result<(), Msg>,
 ) -> Result<ReviewView, Msg> {
     // Taken and let go before the review lock, which is held across the app lock.
-    let wanted = linked_ids(app)?;
+    let linked = Linked::read(app)?;
     let mut state = state.lock().map_err(Msg::internal)?;
     // Read the recordings before taking the app lock so polling is not held up.
     let root = recordings_dir(handle);
-    let recordings = state.refresh(root.as_deref(), wanted.iter().map(String::as_str));
+    let recordings = linked.refresh(&mut state, root.as_deref());
     let mut app = app.lock().map_err(Msg::internal)?;
     let index = app
         .store
@@ -1045,7 +1072,7 @@ mod tests {
         let changes = Arc::new(AtomicU64::new(0));
         let mut state = ReviewState::new(Arc::clone(&changes));
         // Read when the recording started: no timeline yet.
-        assert!(state.refresh(Some(&root), []).is_empty());
+        assert!(state.refresh(Some(&root), None, []).is_empty());
         // A full clear ends while the game, and so the recording, goes on.
         let store = Store {
             trials: vec![Trial {
@@ -1076,11 +1103,70 @@ mod tests {
         )
         .unwrap();
         // Nothing told the review that files changed: the trial's own id finds it.
-        let recordings = state.refresh(Some(&root), ["live"]);
+        let recordings = state.refresh(Some(&root), None, ["live"]);
         assert_eq!(recorded_ids(&store, recordings), [7]);
         let list = review_list(&store, None, |t| recording_of(t, recordings).is_some());
         assert_eq!(list.trials.iter().map(|s| s.id).collect::<Vec<_>>(), [7]);
         assert_eq!(list.unrecorded, 0);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn the_recording_being_made_is_read_again_so_later_trials_in_it_get_a_span() {
+        let root = temp_root("growing");
+        let dir = root.join("live");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("recording.json"),
+            r#"{"id":"live","startedAt":"2026-11-30T04:00:00.000Z","status":"recording","source":"jungle-clear"}"#,
+        )
+        .unwrap();
+        std::fs::write(dir.join("video.mp4"), b"").unwrap();
+        // The timeline as the recorder writes it, up to game time `until`.
+        let write_until = |until: i64| {
+            let first = 7 * crate::capture::TICKS_PER_SEC;
+            let samples: Vec<_> = (0..=until)
+                .map(|s| crate::capture::TimelineSample {
+                    tick: first + s * crate::capture::TICKS_PER_SEC,
+                    game_time: s as f64,
+                    gold: 500.0,
+                    level: 1,
+                })
+                .collect();
+            std::fs::write(
+                dir.join("timeline.json"),
+                crate::capture::timeline_json(&samples, first),
+            )
+            .unwrap();
+        };
+        let second = Trial {
+            id: 8,
+            started_at: 120.0,
+            kills: vec![150.0],
+            hits: vec![None],
+            status: TrialStatus::Aborted,
+            recording: Some("live".into()),
+            ..trial(Vec::new())
+        };
+        let span = |recordings: &[Recording]| {
+            recording_of(&second, recordings).and_then(|r| trial_span(&second, None, r))
+        };
+        let changes = Arc::new(AtomicU64::new(0));
+        let mut state = ReviewState::new(Arc::clone(&changes));
+        // The first trial ended a minute in: the timeline reached 60 s.
+        write_until(60);
+        assert!(span(state.refresh(Some(&root), Some("live"), ["live"])).is_none());
+        // The second trial ends later in the same recording; the recorder
+        // did not start or finish one, so `changes` stays.
+        write_until(160);
+        assert!(span(state.refresh(Some(&root), Some("live"), ["live"])).is_some());
+        // Read as if it were not being made, the copy from before stays:
+        // the review read it once and kept it (the mismatch fixed here).
+        let mut kept = ReviewState::new(Arc::clone(&changes));
+        write_until(60);
+        kept.refresh(Some(&root), None, ["live"]);
+        write_until(160);
+        assert!(span(kept.refresh(Some(&root), None, ["live"])).is_none());
         std::fs::remove_dir_all(root).unwrap();
     }
 
@@ -1090,18 +1176,18 @@ mod tests {
         write_own(&root, "a", 10);
         let changes = Arc::new(AtomicU64::new(3));
         let mut state = ReviewState::new(Arc::clone(&changes));
-        assert_eq!(ids(state.refresh(Some(&root), [])), ["a"]);
+        assert_eq!(ids(state.refresh(Some(&root), None, [])), ["a"]);
         // A new recording no trial names yet stays unseen until the
         // recorder says something changed.
         write_own(&root, "b", 20);
-        assert_eq!(ids(state.refresh(Some(&root), [])), ["a"]);
+        assert_eq!(ids(state.refresh(Some(&root), None, [])), ["a"]);
         changes.fetch_add(1, Ordering::AcqRel);
-        assert_eq!(ids(state.refresh(Some(&root), [])), ["a", "b"]);
+        assert_eq!(ids(state.refresh(Some(&root), None, [])), ["a", "b"]);
         // A deleted recording drops out on the next change.
         std::fs::remove_dir_all(root.join("a")).unwrap();
         changes.fetch_add(1, Ordering::AcqRel);
-        assert_eq!(ids(state.refresh(Some(&root), [])), ["b"]);
-        assert!(state.refresh(None, ["b"]).len() == 1);
+        assert_eq!(ids(state.refresh(Some(&root), None, [])), ["b"]);
+        assert!(state.refresh(None, None, ["b"]).len() == 1);
         std::fs::remove_dir_all(root).unwrap();
     }
 

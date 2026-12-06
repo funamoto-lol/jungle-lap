@@ -31,6 +31,15 @@ test("reading again loads the file again under a new URL", () => {
   assert.deepEqual(video.show(ready), { kind: "load", path, version: 2 });
 });
 
+test("a load that failed is not kept: choosing a trial of that recording loads it again", () => {
+  const video = new ReviewVideo();
+  assert.deepEqual(video.show(ready), { kind: "load", path, version: 1 });
+  video.failed();
+  // Another trial in the same recording, or the same one picked again.
+  assert.deepEqual(video.show(ready), { kind: "load", path, version: 2 });
+  assert.deepEqual(video.show(ready), { kind: "keep" });
+});
+
 test("a trial without a recording empties the player", () => {
   const video = new ReviewVideo();
   video.show(ready);

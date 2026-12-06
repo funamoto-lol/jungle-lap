@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { HISTORY_PAGE, historyPager, lengthToShow, recordedAskKey } from "../src/historypage.ts";
+import { HISTORY_PAGE, historyPager, lengthToShow } from "../src/historypage.ts";
 import { setLanguage } from "../src/i18n/index.ts";
 
 test("a history that fits the first page says nothing under it", () => {
@@ -55,19 +55,4 @@ test("a trial further down shows whole pages up to it", () => {
   assert.equal(lengthToShow(9), 10);
   assert.equal(lengthToShow(10), 20);
   assert.equal(lengthToShow(42), 50);
-});
-
-test("which trials have a recording is asked again when a trial ends and when a recording starts or finishes", () => {
-  const running = { id: 2, status: "in_progress" };
-  const done = { id: 1, status: "completed" };
-  const ended = { id: 2, status: "completed" };
-  const playing = recordedAskKey([running, done], "rec");
-  // Polls with nothing new ask nothing.
-  assert.equal(recordedAskKey([running, done], "rec"), playing);
-  // A full clear ends while the recording goes on.
-  const cleared = recordedAskKey([ended, done], "rec");
-  assert.notEqual(cleared, playing);
-  // The game ends and the recording is finished: asked again, so a
-  // recording that could not be read until then is found without a restart.
-  assert.notEqual(recordedAskKey([ended, done], null), cleared);
 });

@@ -41,6 +41,15 @@ export class ReviewVideo {
   forget() {
     this.loaded = null;
   }
+
+  /**
+   * The video element could not play the file (broken, or cut off). The
+   * review says so, and choosing a trial again loads it again under a new
+   * URL instead of keeping the failed load.
+   */
+  failed() {
+    this.forget();
+  }
 }
 
 /**

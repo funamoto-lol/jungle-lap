@@ -1,4 +1,5 @@
 mod capture;
+mod changes;
 mod compare;
 mod diag;
 mod live;
@@ -88,6 +89,13 @@ struct App {
     /// Why the data of an earlier version could not be carried over on this
     /// start (`carried`), for the window to say.
     carry_over_error: Option<Msg>,
+    /// How often trials, the route and the references changed (the
+    /// recordings' count is the recorder's), and what the window was last
+    /// told of it (`notify`).
+    revisions: changes::Revisions,
+    told: changes::Told,
+    /// Where `notify` sends the event; `None` in tests.
+    events: Option<AppHandle>,
 }
 
 /// The history's length for one route: another route starts at
@@ -234,6 +242,28 @@ impl App {
             clock_noted: None,
             history_len: HistoryLen::default(),
             carry_over_error: None,
+            revisions: changes::Revisions::default(),
+            told: changes::Told::default(),
+            events: None,
+        }
+    }
+
+    /// What changed since the window was last told, taken as told.
+    fn take_changes(&mut self) -> Option<changes::StateChanged> {
+        let now = changes::Revisions {
+            recordings: self.recorder.revision(),
+            ..self.revisions
+        };
+        self.told.take(now, self.recorder.making())
+    }
+
+    /// Tells the window what changed (`changes::EVENT`), so it reads that
+    /// again. Called after every poll and every command.
+    fn notify(&mut self) {
+        if let Some(change) = self.take_changes()
+            && let Some(handle) = &self.events
+        {
+            let _ = handle.emit(changes::EVENT, &change);
         }
     }
 
@@ -439,10 +469,25 @@ impl App {
         }
         let closed = closed.filter(|_| self.recorded());
         let running = self.tracked().filter(|t| !t.kills.is_empty()).cloned();
-        let changed = closed
-            .into_iter()
-            .chain(running)
-            .fold(false, |acc, t| self.store.upsert_trial(t) | acc);
+        let mut changed = false;
+        for trial in closed.into_iter().chain(running) {
+            // A finished trial (also the running one once completed, until
+            // the reset) is in the review's list; one in progress is not.
+            let finished = |t: &Trial| t.status != model::TrialStatus::InProgress;
+            let was_finished = self
+                .store
+                .trials
+                .iter()
+                .find(|t| t.id == trial.id)
+                .is_some_and(finished);
+            let is_finished = finished(&trial);
+            if self.store.upsert_trial(trial) {
+                changed = true;
+                if was_finished || is_finished {
+                    self.revisions.trials += 1;
+                }
+            }
+        }
         if changed {
             self.save();
         }
@@ -510,6 +555,7 @@ impl App {
     fn delete_trial(&mut self, trial_id: u64) -> Result<(), Msg> {
         self.not_running(trial_id)?;
         self.store.delete_trial(trial_id)?;
+        self.revisions.trials += 1;
         self.save();
         Ok(())
     }
@@ -522,6 +568,7 @@ impl App {
             return Err("error.currentTrialExclude".into());
         }
         self.store.set_excluded(trial_id, excluded)?;
+        self.revisions.trials += 1;
         self.save();
         Ok(())
     }
@@ -569,6 +616,7 @@ impl App {
     fn reroute_trial(&mut self, trial_id: u64, route_id: &str) -> Result<(), Msg> {
         self.not_running(trial_id)?;
         self.store.reroute_trial(trial_id, route_id)?;
+        self.revisions.trials += 1;
         self.save();
         Ok(())
     }
@@ -600,6 +648,8 @@ impl App {
             return Err("error.deleteSelectedRoute".into());
         }
         self.store.delete_route(route_id, with_trials)?;
+        // Its trials may have gone with it.
+        self.revisions.trials += 1;
         self.save();
         Ok(())
     }
@@ -678,6 +728,7 @@ impl App {
     fn add_reference(&mut self, reference: Reference) {
         self.store.selected_reference = Some(reference.id.clone());
         self.store.references.push(reference);
+        self.revisions.references += 1;
         self.save();
     }
 
@@ -695,6 +746,7 @@ impl App {
         let closed = self.tracker.set_route(route.id.clone(), route.spawns());
         self.note_tracker(ms);
         self.store.selected_route = Some(route.id);
+        self.revisions.route += 1;
         // The history starts short again, on this route and on coming back.
         self.history_len = HistoryLen::default();
         self.record(closed);
@@ -919,6 +971,8 @@ fn with_app<T, E: From<Msg>>(
     let done = f(&mut app);
     // The split buttons' decisions; the other commands log theirs as they go.
     app.note_tracker(now_ms());
+    // Also after a refused command: it may have changed something first.
+    app.notify();
     done?;
     Ok(app.snapshot())
 }
@@ -1061,6 +1115,8 @@ fn save_route(app: Shared, name: String, camps: Vec<Camp>) -> Result<Snapshot, F
 fn rename_route(app: Shared, route_id: String, name: String) -> Result<Snapshot, Msg> {
     with_app(&app, |a| {
         a.store.rename_route(&route_id, &name)?;
+        // The review names another route's trial by its route.
+        a.revisions.route += 1;
         a.save();
         Ok(())
     })
@@ -1083,6 +1139,7 @@ fn delete_route(app: Shared, route_id: String, with_trials: bool) -> Result<Snap
 fn select_reference(app: Shared, reference_id: Option<String>) -> Result<Snapshot, Msg> {
     with_app(&app, |a| {
         a.store.selected_reference = reference_id;
+        a.revisions.references += 1;
         a.save();
         Ok(())
     })
@@ -1172,6 +1229,7 @@ fn update_reference(app: Shared, id: String, form: ReferenceForm) -> Result<Snap
             (&form.video_url, &form.video_anchor),
         )?;
         a.store.selected_reference = Some(id);
+        a.revisions.references += 1;
         a.save();
         Ok(())
     })
@@ -1184,6 +1242,7 @@ fn delete_reference(app: Shared, reference_id: String) -> Result<Snapshot, Msg> 
         if a.store.selected_reference.as_deref() == Some(&reference_id) {
             a.store.selected_reference = None;
         }
+        a.revisions.references += 1;
         a.save();
         Ok(())
     })
@@ -1270,6 +1329,7 @@ async fn poll(handle: AppHandle) {
             let state = handle.state::<Mutex<App>>();
             let Ok(mut app) = state.lock() else { return };
             app.observe(result, now_ms(), read_at);
+            app.notify();
             app.snapshot()
         };
         if last_emitted.as_ref() != Some(&snapshot) {
@@ -1325,6 +1385,7 @@ pub fn run() {
             let recordings = review::recordings_dir(app.handle());
             let mut state = App::new(path, recordings);
             state.carried(&carry, now_ms());
+            state.events = Some(app.handle().clone());
             let changes = state.recorder.changes();
             app.manage(Mutex::new(state));
             app.manage(Mutex::new(review::ReviewState::new(changes)));
@@ -1774,6 +1835,83 @@ mod tests {
         let snapshot = app.snapshot();
         assert!(snapshot.connected);
         assert_eq!(snapshot.other_mode, None);
+    }
+
+    /// Which kinds `take_changes` reports, as (trials, recordings, route,
+    /// references); `None` when it reports nothing.
+    fn told(app: &mut App) -> Option<(bool, bool, bool, bool)> {
+        app.take_changes()
+            .map(|c| (c.trials, c.recordings, c.route, c.references))
+    }
+
+    /// The window is told when a trial joins the review's list (it ends), and
+    /// not on every kill of a running one (DESIGN.md「状態と読み直し」).
+    #[test]
+    fn the_window_is_told_what_changed_once() {
+        let mut app = app("told");
+        assert_eq!(told(&mut app), None);
+        for s in one_kill() {
+            app.observe(practice(s), 1, 0);
+        }
+        // A trial in progress is in no list the window reads again.
+        assert_eq!(app.store.trials.len(), 1);
+        assert_eq!(told(&mut app), None);
+        // A reset ends it: it is saved as aborted, a finished trial.
+        for s in one_kill_from(80.0) {
+            app.observe(practice(s), 1, 0);
+        }
+        assert_eq!(told(&mut app), Some((true, false, false, false)));
+        assert_eq!(told(&mut app), None);
+        let finished = app.store.trials[0].id;
+        app.set_excluded(finished, true).unwrap();
+        assert_eq!(told(&mut app), Some((true, false, false, false)));
+        app.delete_trial(finished).unwrap();
+        assert_eq!(told(&mut app), Some((true, false, false, false)));
+        // A refused delete changes nothing.
+        assert!(app.delete_trial(finished).is_err());
+        assert_eq!(told(&mut app), None);
+        app.select_route(app.store.route("red-6").unwrap());
+        let (_, _, route, references) = told(&mut app).unwrap();
+        assert!(route && !references);
+        app.add_reference(Reference {
+            id: "ref-1".into(),
+            route_id: "red-6".into(),
+            name: "A".into(),
+            kills: Vec::new(),
+            fight_starts: Vec::new(),
+            fight_start_sources: Vec::new(),
+            video_url: None,
+            video_anchor: None,
+            video_offset: None,
+            champion: None,
+        });
+        assert_eq!(told(&mut app), Some((false, false, false, true)));
+    }
+
+    /// The running trial stays current once completed, until the reset, and
+    /// the review lists it then: completing it is told.
+    #[test]
+    fn completing_the_running_trial_is_told() {
+        let mut app = app("told-complete");
+        let first = app.store.active_route().camps[0];
+        let route = Route {
+            id: "custom-one".into(),
+            name: "one".into(),
+            camps: vec![first],
+            builtin: false,
+        };
+        app.store.routes.push(route.clone());
+        app.select_route(route);
+        let _ = told(&mut app);
+        for s in one_kill() {
+            app.observe(practice(s), 1, 0);
+        }
+        let current = app.tracker.current().cloned();
+        assert_eq!(
+            current.map(|t| t.status),
+            Some(model::TrialStatus::Completed)
+        );
+        assert_eq!(told(&mut app), Some((true, false, false, false)));
     }
 
     #[test]
