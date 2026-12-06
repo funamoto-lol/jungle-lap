@@ -276,7 +276,7 @@ function firstRunHtml(): string {
  * completed trial of the history it shows during the next run, so it stays plain.
  */
 function makeReferenceHtml(make: MakeReference): string {
-  return `<div class="actions make-reference"><button type="button"${make.latest ? "" : ` class="primary"`} data-make-reference="${make.trialId}" title="${escapeAttr(t("current.makeReference.title"))}">${escapeHtml(make.label)}</button></div>`;
+  return `<div class="actions make-reference"><button type="button"${make.latest ? "" : ` class="primary"`} data-make-reference="${make.trialId}" title="${escapeHtml(t("current.makeReference.title"))}">${escapeHtml(make.label)}</button></div>`;
 }
 
 /** History entries the user expanded; the list is rebuilt on every snapshot. */
