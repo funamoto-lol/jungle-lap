@@ -23,7 +23,7 @@ import { errorParts } from "./errors";
 import { missingRecordingText, recordingText } from "./reviewtext";
 import { format, language, t } from "./i18n";
 import { type ReviewRequest, refreshRecorded, setReviewingRecording } from "./ownvideo";
-import { type ReviewRecording, type VideoAction, videoUrl } from "./reviewvideo";
+import { type ReviewRecording, type VideoAction, type VideoSpan, inSpan, videoUrl } from "./reviewvideo";
 import { ReviewSession, listedTrials } from "./reviewsession";
 import { STATE_CHANGED, type StateChanged } from "./statechanged";
 
@@ -40,8 +40,6 @@ type ReviewRow = SplitRow & {
   kill_seek: number | null;
   leave_seek: number | null;
 };
-// Video seconds. `end` is null when the trial's end is not in the recording.
-type TrialSpan = { seek: number; start: number; end: number | null };
 // Wall-clock ms. An estimated start lies between `from_ms` and `to_ms`.
 type TrialTime = { from_ms: number; to_ms: number | null; estimated: boolean; length_s: number | null };
 type RecordingTimes = { id: string; started_at_ms: number; ended_at_ms: number };
@@ -52,7 +50,7 @@ type ReviewView = {
   rows: ReviewRow[];
   loss: Loss | null;
   breakdown: Breakdown | null;
-  span: TrialSpan | null;
+  span: VideoSpan | null;
   reference_name: string | null;
   /** The recordings folder's name under Videos, never its full path (it has the user name in it). */
   recordings_folder: string | null;
@@ -209,7 +207,14 @@ const session = new ReviewSession<ReviewTrials, ReviewView>(
     trials: (open, rescan) => invoke<ReviewTrials>("review_trials", { open, rescan }),
     open: (trialId, rescan) => invoke<ReviewView>("review_open", { trialId, rescan }),
   },
-  { list: () => renderTrials(), view: render, opened, deleted: showDeleted, error: showError },
+  {
+    list: () => renderTrials(),
+    view: render,
+    time: () => $<HTMLVideoElement>("review-video").currentTime,
+    opened,
+    deleted: showDeleted,
+    error: showError,
+  },
 );
 // Whether the open recording can be played, marked and seeked now.
 const playable = () => session.playable();
@@ -262,9 +267,16 @@ function render(v: ReviewView, action: VideoAction) {
   const video = $<HTMLVideoElement>("review-video");
   if (action.kind === "load") {
     video.src = videoUrl(convertFileSrc(action.path), action.version);
-  } else if (action.kind === "clear" && video.hasAttribute("src")) {
-    video.removeAttribute("src");
-    video.load();
+    // Every load says where it stops; before, "読み直す" left it wherever
+    // the new load landed.
+    showAt(action.at);
+  } else if (action.kind === "clear") {
+    pendingSeek = null;
+    pendingPlay = false;
+    if (video.hasAttribute("src")) {
+      video.removeAttribute("src");
+      video.load();
+    }
   }
   if (v.recording) {
     const started = format("dateTimeLong")(new Date(v.recording.started_at_ms), language().locale);
@@ -314,7 +326,7 @@ function renderSpan() {
   }
   const now = video.currentTime;
   // The lead-in before the start, where choosing the trial seeks to, counts as inside.
-  const outside = now < span.seek - 0.05 || (end !== null && now > end);
+  const outside = !inSpan(span, now, end);
   const label = t("review.span", { start: clock(span.start), end: span.end === null ? t("review.span.noEnd") : clock(span.end) });
   $("review-span-text").textContent = outside ? t("review.span.outside", { label, now: clock(now) }) : label;
   $("review-span").classList.toggle("outside", outside);
@@ -469,6 +481,8 @@ async function openFromHistory({ trialId, at, scroll = true }: ReviewRequest) {
 function showDeleted() {
   setReviewingRecording(false);
   const video = $<HTMLVideoElement>("review-video");
+  pendingSeek = null;
+  pendingPlay = false;
   video.removeAttribute("src");
   video.load();
   video.hidden = true;

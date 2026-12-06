@@ -3,7 +3,7 @@
 // (src/statechanged.ts) move them. Kept apart from the page (src/review.ts)
 // so tests can answer its reads in any order (tests/reviewsession.test.ts).
 
-import { type ReviewRecording, ReviewVideo, type VideoAction, recordingClosed } from "./reviewvideo.ts";
+import { type ReviewRecording, ReviewVideo, type VideoAction, type VideoSpan, recordingClosed } from "./reviewvideo.ts";
 import { type StateChanged, reviewReads } from "./statechanged.ts";
 
 /** The picker's list, as `ReviewTrials` in src-tauri/src/review.rs. */
@@ -16,7 +16,7 @@ export type TrialsList<T extends { id: number } = { id: number }> = {
 };
 
 /** What the session reads of a review (`ReviewView`). */
-export type OpenView = { trial_id: number; recording: ReviewRecording | null };
+export type OpenView = { trial_id: number; recording: ReviewRecording | null; span: VideoSpan | null };
 
 /** The commands it reads with (`review_trials`, `review_open`). */
 export type Backend<L, V> = {
@@ -30,6 +30,8 @@ export type Page<L, V> = {
   list(list: L): void;
   /** Shows a review, with what to do with the video element. */
   view(view: V, video: VideoAction): void;
+  /** Where the video element stands, in seconds. */
+  time(): number;
   /** A trial opened (`toStart`: stop the video at its start). */
   opened(view: V, toStart: boolean): void;
   /** The open trial was deleted: empty the review and say so. */
@@ -118,7 +120,7 @@ export class ReviewSession<L extends TrialsList, V extends OpenView> {
       if (asked !== this.viewAsked) return null;
       this.view = view;
       this.target = view.trial_id;
-      const action = this.video.show(view.recording);
+      const action = this.video.show(view.recording, view.span, () => this.page.time());
       this.live = action.kind === "clear" && action.live;
       this.page.view(view, action);
       return view;
@@ -128,7 +130,10 @@ export class ReviewSession<L extends TrialsList, V extends OpenView> {
     }
   }
 
-  /** "読み直す": the list from the recordings read again, and the video loaded again. */
+  /**
+   * "読み直す": the list from the recordings read again, and the video loaded
+   * again, stopped where it stood while that is in the trial (`loadAt`).
+   */
   async refresh() {
     await this.loadTrials(this.target ?? undefined, true);
     this.video.forget();
@@ -179,7 +184,7 @@ export class ReviewSession<L extends TrialsList, V extends OpenView> {
     this.target = null;
     // An answer still on the way is of the deleted trial.
     this.viewAsked++;
-    this.video.forget();
+    this.video.emptied();
     this.live = false;
     this.page.deleted();
   }

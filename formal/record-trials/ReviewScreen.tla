@@ -81,13 +81,20 @@ VARIABLES
     loaded,     \* ReviewVideo `loaded`, 0 = null
     src,        \* the video element's file, 0 = none
     vst,        \* the video element: "none", "loading", "ok", "bad"
+    pos,        \* where the element stands: "start" (the open trial's start),
+                \* "kept" (a place in the trial the user paused at), "out" (the
+                \* user moved it outside the trial), "lost" (a load placed it
+                \* nowhere in particular: the code before this PR)
+    held,       \* ghost: the user paused inside the trial and nothing has
+                \* asked for another place since (choosing a trial, another file)
     \* ---- the user ----
     want,       \* ghost: the trial the user last chose, 0 = none
     uLeft       \* user actions left
 
 appVars == <<rec, trial, link, dirty>>
 mainVars == <<mStarted, recorded, mReqs, retry, fails>>
-revVars == <<rStarted, list, tReqs, view, making, reopening, target, oReqs, loaded, src, vst>>
+revVars == <<rStarted, list, tReqs, view, making, reopening, target, oReqs, loaded, src, vst,
+             pos, held>>
 vars == <<appVars, qM, qR, lM, lR, mainVars, revVars, want, uLeft>>
 
 NoView == [t |-> 0, r |-> 0, live |-> FALSE]
@@ -256,7 +263,7 @@ ReviewStarts ==
     /\ lR' = ~Mut("listen_after_load")
     /\ AskTrials(0, "none", FALSE)
     /\ UNCHANGED <<appVars, qM, qR, lM, mainVars, list, view, making, reopening, target,
-                   oReqs, loaded, src, vst, want, uLeft>>
+                   oReqs, loaded, src, vst, pos, held, want, uLeft>>
 
 ReviewListens ==
     /\ rStarted /\ ~lR /\ lR' = TRUE
@@ -282,7 +289,7 @@ ReviewHandles ==
              ELSE UNCHANGED tReqs
     /\ qR' = Tail(qR)
     /\ UNCHANGED <<appVars, qM, lM, lR, mainVars, rStarted, list, view, reopening, target,
-                   oReqs, loaded, src, vst, want, uLeft>>
+                   oReqs, loaded, src, vst, pos, held, want, uLeft>>
 
 ExecTrials ==
     /\ \E q \in tReqs :
@@ -291,7 +298,7 @@ ExecTrials ==
                     {[q EXCEPT !.done = TRUE, !.ids = AppRecorded,
                                !.openExists = q.open # 0 /\ trial[q.open] = "done"]}
     /\ UNCHANGED <<appVars, qM, qR, lM, lR, mainVars, rStarted, list, view, making,
-                   reopening, target, oReqs, loaded, src, vst, want, uLeft>>
+                   reopening, target, oReqs, loaded, src, vst, pos, held, want, uLeft>>
 
 ExecOpen ==
     /\ \E q \in oReqs :
@@ -300,7 +307,7 @@ ExecOpen ==
                     {[q EXCEPT !.done = TRUE, !.found = trial[q.t] = "done",
                                !.r = RecOf(q.t), !.live = LiveOf(RecOf(q.t))]}
     /\ UNCHANGED <<appVars, qM, qR, lM, lR, mainVars, rStarted, list, tReqs, view, making,
-                   reopening, target, loaded, src, vst, want, uLeft>>
+                   reopening, target, loaded, src, vst, pos, held, want, uLeft>>
 
 \* The ids loadTrials returns: the listed ones, plus `open` when it exists.
 IdsOf(q) == q.ids \cup (IF q.open # 0 /\ q.openExists THEN {q.open} ELSE {})
@@ -310,6 +317,7 @@ IdsOf(q) == q.ids \cup (IF q.open # 0 /\ q.openExists THEN {q.open} ELSE {})
 \* does not show the deleted trial again.
 CloseDeleted ==
     /\ view' = NoView /\ loaded' = 0 /\ src' = 0 /\ vst' = "none" /\ target' = 0
+    /\ pos' = "start" /\ held' = FALSE
     /\ oReqs' = IF Mut("state_any_open") THEN oReqs ELSE NotLast(oReqs)
 
 \* loadTrials' answer, and what its caller does next. The list is written
@@ -327,24 +335,37 @@ DeliverTrials ==
         /\ LET tgt == IF Mut("state_any_open") THEN view.t ELSE q.open
            IN CASE q.cont = "state" ->
                      IF tgt = 0 \/ (target # tgt /\ ~Mut("state_any_open"))
-                     THEN UNCHANGED <<view, loaded, src, vst, oReqs, target>>
+                     THEN UNCHANGED <<view, loaded, src, vst, oReqs, target, pos, held>>
                      ELSE IF tgt \in IdsOf(q)
                      THEN /\ CallOpen(oReqs, tgt, q.toStart, FALSE, FALSE)
-                          /\ UNCHANGED <<view, loaded, src, vst>>
+                          /\ UNCHANGED <<view, loaded, src, vst, pos, held>>
                      ELSE CloseDeleted
                 [] q.cont = "refresh" ->
                      /\ loaded' = IF Mut("same_url") THEN loaded ELSE 0
                      /\ IF target # 0
                         THEN CallOpen(oReqs, target, FALSE, FALSE, TRUE)
                         ELSE UNCHANGED <<oReqs, target>>
-                     /\ UNCHANGED <<view, src, vst>>
-                [] OTHER -> UNCHANGED <<view, loaded, src, vst, oReqs, target>>
+                     /\ UNCHANGED <<view, src, vst, pos, held>>
+                [] OTHER -> UNCHANGED <<view, loaded, src, vst, oReqs, target, pos, held>>
         /\ list' = IF q.last THEN q.ids ELSE list
         \* "読み直す" without a trial asked for goes straight to refreshRecorded().
         /\ IF q.cont = "refresh" /\ target = 0
            THEN AskRecorded /\ UNCHANGED <<mStarted, recorded, fails>>
            ELSE UNCHANGED mainVars
     /\ UNCHANGED <<appVars, qM, qR, lM, lR, rStarted, making, reopening, want, uLeft>>
+
+\* Where a load of q's file stops (ReviewVideo.show and loadAt, then
+\* opened()'s showAt for a trial chosen): where the element stood in the
+\* same file while that is in the trial, else the trial's start.
+\* "reload_anywhere" is the code before this PR, which set no place, so the
+\* file came back wherever it landed (Kiba 2026-12-06: in a later camp's
+\* segment). "reload_to_start" is the other rule that was open: every load
+\* goes back to the trial's start.
+LoadAt(q) ==
+    IF q.toStart \/ Mut("reload_to_start") \/ src # q.r THEN "start"
+    ELSE IF Mut("reload_anywhere") THEN "lost"
+    ELSE IF pos = "kept" THEN "kept"
+    ELSE "start"
 
 \* open(t)'s answer (ReviewSession.answer): render (ReviewVideo.show), then
 \* reopenIfClosed, then the `finally` of a reopen, then "読み直す"'s
@@ -362,13 +383,20 @@ DeliverOpen ==
                         /\ reopening # q.r
                rAfter == IF again THEN q.r ELSE reopening
            IN /\ IF ~renders
-                 THEN UNCHANGED <<view, loaded, src, vst>>
+                 THEN UNCHANGED <<view, loaded, src, vst, pos, held>>
                  ELSE /\ view' = [t |-> q.t, r |-> q.r, live |-> q.live]
                       /\ IF q.r = 0 \/ q.live
-                         THEN loaded' = 0 /\ src' = 0 /\ vst' = "none"
+                         THEN /\ loaded' = 0 /\ src' = 0 /\ vst' = "none"
+                              /\ pos' = "start" /\ held' = FALSE
                          ELSE IF keep
-                         THEN UNCHANGED <<loaded, src, vst>>
-                         ELSE loaded' = q.r /\ src' = q.r /\ vst' = "loading"
+                         THEN /\ UNCHANGED <<loaded, src, vst>>
+                              \* opened(view, toStart): showAt(span.seek).
+                              /\ pos' = IF q.toStart THEN "start" ELSE pos
+                              /\ held' = (held /\ ~q.toStart)
+                         ELSE /\ loaded' = q.r /\ src' = q.r /\ vst' = "loading"
+                              /\ pos' = LoadAt(q)
+                              \* A pause is kept only through a load of the same file.
+                              /\ held' = (held /\ ~q.toStart /\ src = q.r)
               \* `target` follows the answer shown (the same trial asked).
               /\ IF again
                  THEN CallOpen(oReqs \ {q}, q.t, TRUE, TRUE, FALSE)
@@ -390,7 +418,7 @@ VideoSettles ==
        ELSE /\ vst' = "bad"
             /\ loaded' = IF rec[src] = "making" \/ Mut("same_url") THEN loaded ELSE 0
     /\ UNCHANGED <<appVars, qM, qR, lM, lR, mainVars, rStarted, list, tReqs, view, making,
-                   reopening, target, oReqs, src, want, uLeft>>
+                   reopening, target, oReqs, src, pos, held, want, uLeft>>
 
 ----------------------------------------------------------------------------
 (* The user. Not fair: they may stop anytime. *)
@@ -401,8 +429,10 @@ Choose(t) ==
     /\ uLeft > 0 /\ rStarted /\ trial[t] \in {"done", "deleted"}
     /\ uLeft' = uLeft - 1 /\ want' = t
     /\ CallOpen(oReqs, t, TRUE, FALSE, FALSE)
+    \* The trial's start is asked for.
+    /\ held' = FALSE
     /\ UNCHANGED <<appVars, qM, qR, lM, lR, mainVars, rStarted, list, tReqs, view, making,
-                   reopening, loaded, src, vst>>
+                   reopening, loaded, src, vst, pos>>
 
 \* "読み直す" (ReviewSession.refresh).
 Refresh ==
@@ -410,7 +440,15 @@ Refresh ==
     /\ uLeft' = uLeft - 1
     /\ AskTrials(target, "refresh", FALSE)
     /\ UNCHANGED <<appVars, qM, qR, lM, lR, mainVars, rStarted, list, view, making,
-                   reopening, target, oReqs, loaded, src, vst, want>>
+                   reopening, target, oReqs, loaded, src, vst, pos, held, want>>
+
+\* Pausing somewhere in the trial, or moving past it, in a video that plays.
+\* Unbounded: it only moves `pos`, so it adds no states of its own.
+Seek ==
+    /\ vst = "ok" /\ view.t # 0
+    /\ \E p \in {"kept", "out"} : pos' = p /\ held' = (p = "kept")
+    /\ UNCHANGED <<appVars, qM, qR, lM, lR, mainVars, rStarted, list, tReqs, view, making,
+                   reopening, target, oReqs, loaded, src, vst, want, uLeft>>
 
 ----------------------------------------------------------------------------
 
@@ -422,7 +460,7 @@ Init ==
     /\ mStarted = FALSE /\ recorded = {} /\ mReqs = {} /\ retry = FALSE /\ fails = 0
     /\ rStarted = FALSE /\ list = {} /\ tReqs = {}
     /\ view = NoView /\ making = -1 /\ reopening = 0 /\ target = 0 /\ oReqs = {}
-    /\ loaded = 0 /\ src = 0 /\ vst = "none"
+    /\ loaded = 0 /\ src = 0 /\ vst = "none" /\ pos = "start" /\ held = FALSE
     /\ want = 0 /\ uLeft = MaxUser
 
 \* What the window does on its own, and the app's notify: all fair.
@@ -432,7 +470,7 @@ WindowStep ==
     \/ ReviewStarts \/ ReviewListens \/ ReviewHandles \/ ExecTrials \/ ExecOpen
     \/ DeliverTrials \/ DeliverOpen \/ VideoSettles
 
-UserStep == (\E t \in Trials : Choose(t)) \/ Refresh
+UserStep == (\E t \in Trials : Choose(t)) \/ Refresh \/ Seek
 
 Next == AppStep \/ WindowStep \/ UserStep
 
@@ -474,6 +512,13 @@ ClosedPlays ==
     (~ENABLED WindowStep /\ view.t # 0 /\ view.r # 0 /\ rec[view.r] = "closed"
      /\ trial[view.t] = "done") => vst = "ok"
 
+\* 動画を置くのは、開いている試行の中だけ（範囲の外は、利用者が動かしたとき
+\* だけ）。The window chooses where every load stops.
+InTrial == src # 0 => pos # "lost"
+
+\* 「読み直す」などで同じ動画を読み込み直しても、試行の中で止めていた位置を保つ。
+KeepsPlace == held => pos = "kept"
+
 \* The same, as an invariant. Every action is bounded, so each fair
 \* behaviour ends in a state where the window has nothing left to do and
 \* stays there; Converges holds iff every such reachable state matches.
@@ -496,5 +541,9 @@ SettlesToMatch == ~ENABLED WindowStep => Matches
 (*                    asked for (fixed by #38)                             *)
 (*   "listen_after_load" review.ts may read the list before its listener   *)
 (*                    is registered (fixed here)                           *)
+(*   "reload_anywhere" a load of the same file sets no place (the code     *)
+(*                    before the PR that added `pos`)                      *)
+(*   "reload_to_start" every load goes to the trial's start: the other    *)
+(*                    rule that was open, which loses where it was paused  *)
 (***************************************************************************)
 =============================================================================

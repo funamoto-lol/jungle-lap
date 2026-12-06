@@ -92,13 +92,21 @@ impl Store {
         };
         match serde_json::from_str::<Store>(&text) {
             Ok(mut store) => {
-                // A trial still running when the app quit can never finish.
+                // A trial still running when the app quit (closed, or it
+                // crashed) can never finish. Written back at once, so the file
+                // says aborted as the window does, also for files left that
+                // way by earlier versions.
+                let mut aborted = false;
                 for trial in &mut store.trials {
                     if trial.status == TrialStatus::InProgress {
                         trial.status = TrialStatus::Aborted;
+                        aborted = true;
                     }
                 }
                 store.migrate_video_offsets();
+                if aborted && let Err(err) = store.save(path) {
+                    eprintln!("failed to save {}: {err}", path.display());
+                }
                 store
             }
             Err(err) => {
@@ -393,6 +401,11 @@ mod tests {
         assert_eq!(loaded.trials[0].marks, store.trials[0].marks);
         assert_eq!(loaded.trials[0].recording, store.trials[0].recording);
         assert_eq!(loaded.trials[1].status, TrialStatus::Completed);
+        // The file says so too, without another save (Kiba's store.json kept
+        // "in_progress" after the app was closed mid-trial).
+        let text = fs::read_to_string(&path).unwrap();
+        assert!(!text.contains("in_progress"), "{text}");
+        assert_eq!(serde_json::from_str::<Store>(&text).unwrap(), loaded);
         fs::remove_dir_all(dir).unwrap();
     }
 

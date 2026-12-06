@@ -10,7 +10,7 @@ import { test } from "node:test";
 import fc from "fast-check";
 
 import { ReviewSession, type TrialsList } from "../src/reviewsession.ts";
-import type { ReviewRecording, VideoAction } from "../src/reviewvideo.ts";
+import { type ReviewRecording, type VideoAction, type VideoSpan, inSpan } from "../src/reviewvideo.ts";
 import type { StateChanged } from "../src/statechanged.ts";
 
 const RUNS = Number(process.env.FC_RUNS ?? 300);
@@ -19,7 +19,10 @@ type Recording = { id: string; path: string };
 type AppTrial = { id: number; recording: Recording | null };
 /** What the app holds: finished trials, oldest first, and the recording being made. */
 type App = { trials: AppTrial[]; making: string | null; recordings: number; nextId: number };
-type View = { trial_id: number; recording: ReviewRecording | null };
+type View = { trial_id: number; recording: ReviewRecording | null; span: VideoSpan | null };
+
+/** Where trial `id` lies on its recording. */
+const spanOf = (id: number): VideoSpan => ({ seek: id * 100, start: id * 100 + 2, end: id * 100 + 90 });
 
 /** `review_trials`: the trials with a recording, newest first, and the open one. */
 function listOf(app: App, open: number | null): TrialsList {
@@ -39,7 +42,11 @@ function viewOf(app: App, id: number): View | null {
   const trial = app.trials.find((t) => t.id === id);
   if (!trial) return null;
   const recording = trial.recording && { ...trial.recording, video_path: trial.recording.path, live: trial.recording.id === app.making };
-  return { trial_id: id, recording: recording ? { id: recording.id, video_path: recording.video_path, live: recording.live } : null };
+  return {
+    trial_id: id,
+    recording: recording ? { id: recording.id, video_path: recording.video_path, live: recording.live } : null,
+    span: recording ? spanOf(id) : null,
+  };
 }
 
 type Change =
@@ -54,6 +61,7 @@ type Step =
   | { kind: "change"; change: Change }
   | { kind: "pick"; index: number }
   | { kind: "refresh" }
+  | { kind: "seek"; inside: boolean; offset: number }
   | { kind: "videoError" }
   | { kind: "failNextRead" };
 
@@ -70,6 +78,10 @@ const step: fc.Arbitrary<Step> = fc.oneof(
   { weight: 4, arbitrary: fc.record({ kind: fc.constant("change" as const), change }) },
   { weight: 3, arbitrary: fc.record({ kind: fc.constant("pick" as const), index: fc.nat(6) }) },
   { weight: 1, arbitrary: fc.constant({ kind: "refresh" as const }) },
+  {
+    weight: 1,
+    arbitrary: fc.record({ kind: fc.constant("seek" as const), inside: fc.boolean(), offset: fc.nat(80) }),
+  },
   { weight: 1, arbitrary: fc.constant({ kind: "videoError" as const }) },
   { weight: 1, arbitrary: fc.constant({ kind: "failNextRead" as const }) },
 );
@@ -114,21 +126,56 @@ function apply(app: App, c: Change): StateChanged {
   return told;
 }
 
-/** The video element, as the page drives it. */
+/**
+ * The video element, as the page drives it, and where it stands. `held` is
+ * where the user paused it inside the open trial, and `out` whether they
+ * moved it outside the trial, since the window last placed it.
+ */
 class Video {
   src: { path: string; version: number } | null = null;
+  time = 0;
+  held: number | null = null;
+  out = false;
   readonly failed = new Set<number>();
 
   play(action: VideoAction) {
-    if (action.kind === "load") this.src = { path: action.path, version: action.version };
-    else if (action.kind === "clear") this.src = null;
+    if (action.kind === "load") {
+      // Loading another file starts over; the same file again keeps `held`.
+      if (this.src?.path !== action.path) this.held = null;
+      this.src = { path: action.path, version: action.version };
+      this.time = action.at;
+      this.out = false;
+    } else if (action.kind === "clear") {
+      this.empty();
+    }
+  }
+
+  /** `showAt(span.seek)`: the user chose the trial, so its start. */
+  toStart(span: VideoSpan) {
+    this.time = span.seek;
+    this.held = null;
+    this.out = false;
+  }
+
+  empty() {
+    this.src = null;
+    this.time = 0;
+    this.held = null;
+    this.out = false;
   }
 }
 
 test("the review ends up showing what the app has, whatever order the answers come in", async () => {
   await fc.assert(
     fc.asyncProperty(fc.scheduler(), fc.array(step, { maxLength: 25 }), async (s, steps) => {
-      const app: App = { trials: [], making: null, recordings: 0, nextId: 1 };
+      // One trial on a closed recording from the start, so that sequences
+      // often end with a video loaded (only 2 in 300 did without it).
+      const app: App = {
+        trials: [{ id: 1, recording: { id: "rec-0", path: "rec-0/video.mp4" } }],
+        making: null,
+        recordings: 0,
+        nextId: 2,
+      };
       const video = new Video();
       let failNext = false;
       // Each read is answered from the app as it is when asked; the answer
@@ -149,8 +196,11 @@ test("the review ends up showing what the app has, whatever order the answers co
         {
           list: () => {},
           view: (_v, action) => video.play(action),
-          opened: () => {},
-          deleted: () => {},
+          time: () => video.time,
+          opened: (v, toStart) => {
+            if (toStart && v.recording && v.span) video.toStart(v.span);
+          },
+          deleted: () => video.empty(),
           error: () => {},
         },
       );
@@ -171,6 +221,15 @@ test("the review ends up showing what the app has, whatever order the answers co
           case "refresh":
             pending.push(session.refresh());
             break;
+          case "seek": {
+            // The user moves the playhead of the trial shown, inside it or past its end.
+            const span = session.view?.span;
+            if (!video.src || !session.playable() || !span) break;
+            video.time = st.inside ? span.start + st.offset : span.end! + 1 + st.offset;
+            video.held = st.inside ? video.time : null;
+            video.out = !st.inside;
+            break;
+          }
           case "videoError":
             if (video.src) {
               video.failed.add(video.src.version);
@@ -209,6 +268,10 @@ test("the review ends up showing what the app has, whatever order the answers co
       if (recording && !recording.live) {
         assert.equal(video.src?.path, recording.video_path, "the open recording is loaded");
         assert.ok(!video.failed.has(video.src!.version), "a load that failed is not kept");
+        // The window never leaves it outside the trial (Kiba 2026-12-06: "読み直す"
+        // left it in a later camp's segment), and keeps where the user paused it.
+        const span = session.view!.span!;        if (!video.out) assert.ok(inSpan(span, video.time), `at ${video.time}, outside ${JSON.stringify(span)}`);
+        if (video.held !== null) assert.equal(video.time, video.held, "the place paused at is kept");
       } else {
         assert.equal(video.src, null, "no file for a trial without a closed recording");
       }
@@ -216,4 +279,37 @@ test("the review ends up showing what the app has, whatever order the answers co
     }),
     { numRuns: RUNS },
   );
+});
+
+test("読み直す keeps the place the video was paused at in the trial, else goes to its start", async () => {
+  const recording = { id: "rec", path: "rec/video.mp4" };
+  const app: App = { trials: [{ id: 1, recording }], making: null, recordings: 1, nextId: 2 };
+  const video = new Video();
+  const session = new ReviewSession<TrialsList, View>(
+    {
+      trials: async (open) => listOf(app, open),
+      open: async (id) => viewOf(app, id)!,
+    },
+    {
+      list: () => {},
+      view: (_v, action) => video.play(action),
+      time: () => video.time,
+      opened: (v, toStart) => {
+        if (toStart && v.span) video.toStart(v.span);
+      },
+      deleted: () => video.empty(),
+      error: (err) => assert.fail(String(err)),
+    },
+  );
+  await session.open(1, false, true);
+  assert.equal(video.time, spanOf(1).seek);
+  // Paused at 1:46 of a trial from 1:42.5: read again, still there.
+  video.time = spanOf(1).start + 4;
+  await session.refresh();
+  assert.equal(video.src?.version, 2);
+  assert.equal(video.time, spanOf(1).start + 4);
+  // Moved past the trial: read again, back at its start.
+  video.time = spanOf(1).end! + 50;
+  await session.refresh();
+  assert.equal(video.time, spanOf(1).seek);
 });
