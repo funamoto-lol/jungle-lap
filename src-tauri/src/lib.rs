@@ -94,8 +94,11 @@ struct App {
     /// told of it (`notify`).
     revisions: changes::Revisions,
     told: changes::Told,
-    /// Where `notify` sends the event; `None` in tests.
-    events: Option<AppHandle>,
+    /// Sends `notify`'s event to the window; `None` in tests. A closure
+    /// over the `AppHandle` made in `run`, so the tests' binary links no
+    /// window code (holding the handle here kept it from starting on
+    /// Windows: STATUS_ENTRYPOINT_NOT_FOUND).
+    events: Option<changes::Tell>,
 }
 
 /// The history's length for one route: another route starts at
@@ -261,9 +264,9 @@ impl App {
     /// again. Called after every poll and every command.
     fn notify(&mut self) {
         if let Some(change) = self.take_changes()
-            && let Some(handle) = &self.events
+            && let Some(send) = &self.events
         {
-            let _ = handle.emit(changes::EVENT, &change);
+            send(&change);
         }
     }
 
@@ -1385,7 +1388,10 @@ pub fn run() {
             let recordings = review::recordings_dir(app.handle());
             let mut state = App::new(path, recordings);
             state.carried(&carry, now_ms());
-            state.events = Some(app.handle().clone());
+            let handle = app.handle().clone();
+            state.events = Some(Box::new(move |change| {
+                let _ = handle.emit(changes::EVENT, change);
+            }));
             let changes = state.recorder.changes();
             app.manage(Mutex::new(state));
             app.manage(Mutex::new(review::ReviewState::new(changes)));

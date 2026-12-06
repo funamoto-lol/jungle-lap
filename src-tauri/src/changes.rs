@@ -35,6 +35,9 @@ pub struct StateChanged {
     pub making: Option<String>,
 }
 
+/// Sends the event to the window (a closure over the `AppHandle`).
+pub type Tell = Box<dyn Fn(&StateChanged) + Send>;
+
 /// What the window was last told.
 #[derive(Default)]
 pub struct Told(Revisions);
