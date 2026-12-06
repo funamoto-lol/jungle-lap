@@ -3,48 +3,58 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { type CurrentInput, type RecordStatus, currentView, recordPill, statusTitle } from "../src/currentview.ts";
+import { type CurrentInput, type RecordStatus, type TrialFacts, currentView, recordPill, statusTitle } from "../src/currentview.ts";
 import { setLanguage } from "../src/i18n/index.ts";
+import ja from "../src/i18n/ja.ts";
 
 /** First start: no data, trials on, out of a game. */
 const fresh: CurrentInput = {
   recordTrials: true,
   awaitingReset: false,
   current: null,
-  historyCount: 0,
+  history: [],
   referenceCount: 0,
   referenceSelected: false,
 };
-const running = { status: "in_progress" as const, ignored_kills: 0 };
-const completed = { status: "completed" as const, ignored_kills: 0 };
+const running: TrialFacts = { id: 9, status: "in_progress", ignored_kills: 0 };
+const completed: TrialFacts = { id: 9, status: "completed", ignored_kills: 0 };
+const pastCompleted: TrialFacts = { id: 8, status: "completed", ignored_kills: 0 };
+const pastAborted: TrialFacts = { id: 7, status: "aborted", ignored_kills: 0 };
 
 test("first start shows 「はじめに」, riding a lap first and the reference later", () => {
   setLanguage("ja");
   assert.deepEqual(currentView(fresh), { kind: "firstRun" });
 });
 
-test("opened mid-game, the current trial says to reset first, then why", () => {
+test("opened mid-game, the current trial says to reset first in two sentences, then what is kept", () => {
   setLanguage("ja");
-  for (const s of [fresh, { ...fresh, current: running }, { ...fresh, historyCount: 2, referenceCount: 1, referenceSelected: true }]) {
+  for (const s of [fresh, { ...fresh, current: running }, { ...fresh, history: [pastCompleted], referenceCount: 1, referenceSelected: true }]) {
     const view = currentView({ ...s, awaitingReset: true });
     assert.equal(view.kind, "paused");
     const text = view.kind === "paused" ? view.text : "";
     // The thing to do leads; the button's name in the game is not asserted.
-    assert.match(text, /^練習ツールで時間をリセットすると、そこから記録します。/);
-    assert.match(text, /何も買っていなければ、アイテムを 1 つ買ってからリセットしてください。/);
-    assert.ok(text.indexOf("リセットから始まっていない") > text.indexOf("アイテム"), "the reason comes after what to do");
+    assert.equal(
+      text,
+      "練習ツールで時間をリセットすると、そこから記録する。何も買わず、キャンプも倒していなければ、アイテムを 1 つ買ってからリセットする。いま走っている分は保存しない（その前に区切った試行は保存済み）。",
+    );
+    assert.equal(text.split("。").filter(Boolean).length, 3);
     assert.doesNotMatch(text, /「/);
   }
 });
 
-test("the reset comes first in English too", () => {
+test("the reset comes first in English too, and a language switch rewrites it", () => {
   setLanguage("en");
   try {
     const view = currentView({ ...fresh, awaitingReset: true });
-    assert.match(view.kind === "paused" ? view.text : "", /^Reset the game time in Practice Tool and tracking starts from there\. If you haven’t bought anything, buy one item/);
+    assert.match(
+      view.kind === "paused" ? view.text : "",
+      /^Reset the game time in Practice Tool and tracking starts from there\. If you haven’t bought anything or killed a camp, buy one item/,
+    );
   } finally {
     setLanguage("ja");
   }
+  const again = currentView({ ...fresh, awaitingReset: true });
+  assert.match(again.kind === "paused" ? again.text : "", /^練習ツールで/);
 });
 
 test("trials off wins over waiting for a reset", () => {
@@ -53,47 +63,61 @@ test("trials off wins over waiting for a reset", () => {
   assert.deepEqual(view, { kind: "paused", text: "記録オフ：試行は保存しない。録画もしない。" });
 });
 
-test("without a reference, the table says why it has no deltas until a run is completed", () => {
+test("without a reference, the table says why it has no deltas, and nothing to press while running", () => {
   setLanguage("ja");
   const view = currentView({ ...fresh, current: running });
   assert.deepEqual(view, {
     kind: "table",
-    note: "お手本がないので差は出ません。完走したら「この試行をお手本にする」で、次の周から差が出ます。",
-    makeReference: false,
+    note: "お手本がないので差は出ない。完走した試行をお手本にすると、次の周から差が出る。",
+    makeReference: null,
   });
-  // After a reset, the next run waits on an empty table with the same line.
-  assert.equal(currentView({ ...fresh, historyCount: 1 }).kind, "table");
+  // After a reset with only an aborted run, the next run waits with the line and no button.
+  assert.deepEqual(currentView({ ...fresh, history: [pastAborted] }), { ...view });
 });
 
 test("a completed run with no reference offers 「この試行をお手本にする」 in place", () => {
   setLanguage("ja");
-  const view = currentView({ ...fresh, current: completed });
-  assert.equal(view.kind === "table" && view.makeReference, true);
+  const view = currentView({ ...fresh, current: completed, history: [pastCompleted] });
+  assert.deepEqual(view.kind === "table" && view.makeReference, { trialId: 9, label: "この試行をお手本にする", latest: false });
   // Not a run that killed a camp before it spawned: the command refuses it.
-  const early = currentView({ ...fresh, current: { status: "completed", ignored_kills: 1 } });
-  assert.equal(early.kind === "table" && early.makeReference, false);
+  const early = currentView({ ...fresh, current: { ...completed, ignored_kills: 1 } });
+  assert.equal(early.kind === "table" && early.makeReference, null);
   // Not an aborted one.
-  const aborted = currentView({ ...fresh, current: { status: "aborted", ignored_kills: 0 } });
-  assert.equal(aborted.kind === "table" && aborted.makeReference, false);
+  const aborted = currentView({ ...fresh, current: { ...completed, status: "aborted" } });
+  assert.equal(aborted.kind === "table" && aborted.makeReference, null);
+});
+
+test("reset right after the last camp: the next run offers the latest completed run of the history", () => {
+  setLanguage("ja");
+  // Running or waiting on an empty table: newest first, the aborted one is skipped.
+  for (const current of [running, null]) {
+    const view = currentView({ ...fresh, current, history: [pastAborted, pastCompleted, { ...pastCompleted, id: 3 }] });
+    assert.deepEqual(view.kind === "table" && view.makeReference, { trialId: 8, label: "直前の完走をお手本にする", latest: true });
+  }
+  // One with a kill before its camp spawned is not offered.
+  const early = currentView({ ...fresh, current: running, history: [{ ...pastCompleted, ignored_kills: 1 }] });
+  assert.equal(early.kind === "table" && early.makeReference, null);
 });
 
 test("once a reference is chosen, the line and the button go", () => {
   setLanguage("ja");
   // As after pressing the button: the command makes the reference and selects it.
-  const view = currentView({ ...fresh, current: completed, historyCount: 0, referenceCount: 1, referenceSelected: true });
-  assert.deepEqual(view, { kind: "table", note: null, makeReference: false });
+  const view = currentView({ ...fresh, current: completed, history: [pastCompleted], referenceCount: 1, referenceSelected: true });
+  assert.deepEqual(view, { kind: "table", note: null, makeReference: null });
 });
 
-test("references there but none chosen points at the header's picker", () => {
+test("references there but none chosen points at the header's picker and still offers the button", () => {
   setLanguage("ja");
   const view = currentView({ ...fresh, current: completed, referenceCount: 1 });
-  assert.equal(view.kind === "table" && view.note, "お手本を選んでいないので差は出ません。上部の「お手本」で選ぶと差が出ます。");
-  assert.equal(view.kind === "table" && view.makeReference, true);
+  assert.equal(view.kind === "table" && view.note, "お手本を選んでいないので差は出ない。上部の「お手本」で選ぶと差が出る。");
+  assert.equal(view.kind === "table" && view.makeReference?.trialId, 9);
+  const empty = currentView({ ...fresh, history: [pastCompleted], referenceCount: 1 });
+  assert.equal(empty.kind === "table" && empty.note, "お手本を選んでいないので差は出ない。上部の「お手本」で選ぶと差が出る。");
 });
 
 test("「ゲーム待ち」 says what turns it into 「接続中」, and only then", () => {
   setLanguage("ja");
-  assert.equal(statusTitle(false, false), "練習ツールの試合に入ると「接続中」に変わります");
+  assert.equal(statusTitle(false, false), "練習ツールの試合に入ると「接続中」に変わる");
   assert.equal(statusTitle(true, false), "");
   assert.equal(statusTitle(true, true), "");
   setLanguage("en");
@@ -104,6 +128,19 @@ test("「ゲーム待ち」 says what turns it into 「接続中」, and only th
   }
 });
 
+test("the words always on screen are plain, not polite (DESIGN.md「文言」)", () => {
+  const keys = [
+    "status.waiting.title",
+    "record.awaiting.title",
+    "current.paused.awaiting",
+    "current.noReference",
+    "current.referenceNotSelected",
+    "current.makeReference.title",
+    "firstRun.text",
+  ] as const;
+  for (const key of keys) assert.doesNotMatch(String(ja.messages[key]), /です|ます|ください/, key);
+});
+
 const windows: RecordStatus = { enabled: true, supported: true, recording: null, error: null };
 
 test("waiting for a reset shows on the recording pill", () => {
@@ -112,7 +149,7 @@ test("waiting for a reset shows on the recording pill", () => {
   assert.deepEqual(pill, {
     text: "リセット待ち",
     kind: "awaiting",
-    title: "試行を記録するまで録画しません。練習ツールでリセットすると、録画も始まります",
+    title: "試行を記録するまで録画しない。練習ツールでリセットすると、録画も始まる",
   });
 });
 

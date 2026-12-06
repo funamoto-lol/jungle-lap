@@ -31,7 +31,7 @@ import { carryOverNotice } from "./carryover";
 import { HISTORY_PAGE, historyPager, lengthToShow } from "./historypage";
 import { STATE_CHANGED, type StateChanged, readsRecorded } from "./statechanged";
 import { saveThenReset } from "./form";
-import { currentView, recordPill, statusTitle } from "./currentview";
+import { type MakeReference, currentView, recordPill, statusTitle } from "./currentview";
 import { type BackendMessage, type Field, errorMessage, errorParts, messageText } from "./errors";
 import { setLanguage, t, translatePage } from "./i18n";
 import { LANGUAGES, detectLanguage, findLanguage, resolveLanguage } from "./i18n/languages";
@@ -271,9 +271,13 @@ function firstRunHtml(): string {
 </div>`;
 }
 
-/** 「この試行をお手本にする」 under a completed current trial, while no reference is chosen. */
-function makeReferenceHtml(trialId: number): string {
-  return `<div class="actions make-reference"><button type="button" class="primary" data-make-reference="${trialId}" title="${escapeAttr(t("current.makeReference.title"))}">${t("current.makeReference")}</button></div>`;
+/**
+ * The reference button under the table while no reference is chosen. For the
+ * running trial just completed it is the primary one; for the latest
+ * completed trial of the history it shows during the next run, so it stays plain.
+ */
+function makeReferenceHtml(make: MakeReference): string {
+  return `<div class="actions make-reference"><button type="button"${make.latest ? "" : ` class="primary"`} data-make-reference="${make.trialId}" title="${escapeAttr(t("current.makeReference.title"))}">${escapeHtml(make.label)}</button></div>`;
 }
 
 /** History entries the user expanded; the list is rebuilt on every snapshot. */
@@ -376,7 +380,7 @@ function render(s: Snapshot) {
     recordTrials: s.record_trials,
     awaitingReset: s.awaiting_reset,
     current,
-    historyCount: s.history.length,
+    history: s.history,
     referenceCount: s.references.length,
     referenceSelected: selected !== null,
   });
@@ -393,7 +397,7 @@ function render(s: Snapshot) {
             breakdown: current?.breakdown,
             refVideo,
             ownVideo: current ? ownVideo(current) : undefined,
-          })}${view.makeReference && current ? makeReferenceHtml(current.id) : ""}`;
+          })}${view.makeReference ? makeReferenceHtml(view.makeReference) : ""}`;
   // Snapshots come several times a second: rewriting the same HTML would
   // swap 「この試行をお手本にする」 under a press, which then clicks nothing.
   const currentEl = $("current");
@@ -1096,8 +1100,15 @@ window.addEventListener("DOMContentLoaded", async () => {
     const at = ownVideoRequest(e.target);
     if (at) return review(at);
     // The same command as 準備's 「この試行をお手本にする」, with the default name.
-    const make = (e.target as HTMLElement).closest<HTMLElement>("button[data-make-reference]");
-    if (make) void call("reference_from_trial", { trialId: Number(make.dataset.makeReference), name: t("reference.defaultName") });
+    // Pressed once until the answer: a double click must not make two
+    // references. On success the button goes with the re-render; on failure
+    // it can be pressed again.
+    const make = (e.target as HTMLElement).closest<HTMLButtonElement>("button[data-make-reference]");
+    if (!make || make.disabled) return;
+    make.disabled = true;
+    void call("reference_from_trial", { trialId: Number(make.dataset.makeReference), name: t("reference.defaultName") }).then((ok) => {
+      if (!ok) make.disabled = false;
+    });
   });
   installTrialEdit({
     trial: (id) => latest?.history.find((trial) => trial.id === id),
