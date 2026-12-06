@@ -3,12 +3,37 @@
 // so the tests can run the rest; until `setLanguage` is called it speaks
 // Japanese, the language the texts were written in.
 import type { Format, Language, Message } from "./types.ts";
-import type { Key } from "./ja.ts";
+import type { EnMessages } from "./en.ts";
+import type { JaMessages, Key } from "./ja.ts";
 import { FALLBACKS, LANGUAGES, findLanguage } from "./languages.ts";
 
 export type { Key } from "./ja.ts";
 /** Values for the `{name}`s of a text. Numbers are written for the language. */
 export type Params = Record<string, string | number>;
+
+type ExtractPlaceholders<S extends string> = S extends `${string}{${infer Name}}${infer Rest}`
+  ? Name | ExtractPlaceholders<Rest>
+  : never;
+
+type MessagePlaceholders<M> = M extends string
+  ? ExtractPlaceholders<M>
+  : M extends { readonly other: infer O extends string }
+    ? "count" | ExtractPlaceholders<O>
+    : never;
+
+// ja.ts is the source of the keys and of their value names (the tests keep every language's names
+// the same). Only whether a text changes with `{count}` is read from en.ts too: Japanese writes
+// many counted texts as a plain string, English as a `Plural`.
+type IsPlural<K extends Key> = JaMessages[K] extends string ? (EnMessages[K] extends string ? false : true) : true;
+
+type KeyParamNames<K extends Key> = MessagePlaceholders<JaMessages[K]> | (IsPlural<K> extends true ? "count" : never);
+
+type ParamsFor<K extends Key> = {
+  [P in KeyParamNames<K>]: P extends "count" ? (IsPlural<K> extends true ? number : string | number) : string | number;
+};
+
+/** Keys whose text takes no `{name}` values. */
+export type PlainKey = { [K in Key]: [KeyParamNames<K>] extends [never] ? K : never }[Key];
 
 let current: Language = findLanguage("ja") ?? LANGUAGES[0];
 
@@ -62,8 +87,11 @@ export function fill(text: string, params: Params, locale = current.locale): str
  * language has is returned as it is, so a missing word shows up as its key
  * rather than as nothing (tests/i18n.test.ts checks there are none).
  */
-export function t(key: Key, params: Params = {}): string {
-  return translate(key, params);
+export function t<K extends Key>(
+  key: K,
+  ...args: [KeyParamNames<K>] extends [never] ? [] : [params: ParamsFor<K>]
+): string {
+  return translate(key, args[0] ?? {});
 }
 
 /** `t` for a key made at run time (the backend's message keys). */

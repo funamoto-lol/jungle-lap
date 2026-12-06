@@ -10,7 +10,6 @@ const messages = {
   "sep.arrow": " → ",
   "sep.slash": " / ",
   "sep.sentence": "。",
-  "sep.range": "〜",
   "punct.end": "。",
   "sep.names": "",
   "sep.between": "",
@@ -30,7 +29,6 @@ const messages = {
   "common.optional": "任意",
   "date.unknown": "日時不明",
   "unit.seconds": "{seconds} 秒",
-  "count.items": "{count} 件",
 
   // ── キャンプ、試行の状態、時刻の種類 ──
   "camp.blue": "青バフ",
@@ -436,7 +434,6 @@ const messages = {
   "refVideo.error.other": "動画を再生できません（YouTube のエラー {code}）。「ブラウザで開く」で見てください。",
 
   // ── お手本 ──
-  "prep.title": "準備",
   "reference.section": "お手本",
   "reference.listTitle": "このルートのお手本",
   "reference.listEmpty": "このルートのお手本はまだない。下の欄に時刻を入れるか、完走した試行から作る。",
@@ -579,6 +576,8 @@ const messages = {
   "action.undo_split": "区切りを取り消せませんでした",
   "action.set_trend_filter": "推移の絞り込みを変えられませんでした",
   "action.set_stats_filter": "集計の絞り込みを変えられませんでした",
+  "action.set_history_len": "これまでの試行の表示件数を変えられませんでした",
+  "action.get_snapshot": "アプリの状態を読み込めませんでした",
   "action.select_route": "ルートを選べませんでした",
   "action.select_reference": "お手本を選べませんでした",
   "action.set_record_trials": "記録を切り替えられませんでした",
@@ -848,16 +847,17 @@ const messages = {
           試行の始まりがずれた、撃破を取りこぼしたなどの不具合は、ページの一番下の「診断情報を書き出す」で zip を保存し、GitHub の funamoto-lol/jungle-lap の Issue に添えて、起きた日時とやったことを書く。
           zip にはサモナー名や Riot ID、ルートとお手本の名前、録画は入らない。外へ送るのは、自分で Issue に添えたときだけである。
         </p>`,
-} satisfies Record<string, Message>;
+} as const satisfies Record<string, Message>;
 
 /** Every key of the window's texts. */
 export type Key = keyof typeof messages;
+export type JaMessages = typeof messages;
 
 const ja: Language = {
   code: "ja",
   name: "日本語",
   locale: "ja-JP",
-  messages,
+  messages: { ...messages },
 };
 
 export default ja;
