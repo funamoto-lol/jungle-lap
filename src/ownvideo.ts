@@ -21,6 +21,9 @@ let known = false;
 /** How long after a failed read it is read again. */
 export const RETRY_MS = 2000;
 let retry: ReturnType<typeof setTimeout> | undefined;
+// Calls so far: only the last call's answer counts, as nothing promises
+// that answers come back in the order asked (formal/record-trials/ReviewScreen.tla).
+let asked = 0;
 
 /**
  * Asks which trials have a recording; tells the window when that changed
@@ -31,14 +34,18 @@ let retry: ReturnType<typeof setTimeout> | undefined;
 export async function refreshRecorded(rescan = false) {
   clearTimeout(retry);
   retry = undefined;
+  const call = ++asked;
   try {
     const ids = await invoke<number[]>("review_recorded", { rescan });
+    // A later call read the app after this one: its answer counts.
+    if (call !== asked) return;
     const next = new Set(ids);
     const changed = !known || next.size !== recorded.size || ids.some((id) => !recorded.has(id));
     recorded = next;
     known = true;
     if (changed) window.dispatchEvent(new Event("recorded-trials"));
   } catch (err) {
+    if (call !== asked) return;
     // Meanwhile the own times keep the last answer; "録画で見る" still works.
     console.warn("which trials have a recording could not be read; trying again", err);
     retry ??= setTimeout(() => void refreshRecorded(), RETRY_MS);
