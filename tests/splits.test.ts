@@ -1,5 +1,7 @@
 // Run with `pnpm test` (Node's test runner strips the types).
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 
 import {
@@ -10,6 +12,7 @@ import {
   breakdownLine,
   delta,
   duration,
+  escapeHtml,
   signed,
   ownSeek,
   routeRows,
@@ -243,4 +246,24 @@ test("the review picker writes a trial with no kept kill like the trial history"
   assert.match(trialSummaryLabel({ ...aborted, kills: 2, last_kill: 85 }), / ・ 2\/6 ・ 最終撃破 1:25\.0$/);
   // In a list of one route, the route is left out.
   assert.equal(trialSummaryLabel(aborted, { route: false }), "日時不明 ・ 中断 ・ 0/6 ・ 最終撃破 --:--.-");
+});
+
+test("escapeHtml works without the DOM and escapes quotes for attributes as well as element text", () => {
+  assert.equal(escapeHtml(`<a title="x" data-k='y'>&`), "&lt;a title=&quot;x&quot; data-k=&#39;y&#39;&gt;&amp;");
+  // Regression for PR #12: a reference name containing `"` must not break out of a title="…" attribute.
+  assert.equal(`<span title="${escapeHtml('Pro "fast" clear')}">`, `<span title="Pro &quot;fast&quot; clear">`);
+});
+
+test("HTML escaping is not duplicated across src/ modules", () => {
+  const srcDir = join(import.meta.dirname, "..", "src");
+  const files = readdirSync(srcDir, { encoding: "utf8" }).filter((f) => f.endsWith(".ts"));
+  const duplicates: string[] = [];
+  for (const file of files) {
+    const source = readFileSync(join(srcDir, file), "utf8");
+    for (const m of source.matchAll(/^(?:export\s+)?(?:function|const)\s+(escape(?:Attr|Html)?)\b/gm)) {
+      if (file === "splits.ts" && m[1] === "escapeHtml") continue;
+      duplicates.push(`${file}: ${m[1]}`);
+    }
+  }
+  assert.deepEqual(duplicates, [], "use escapeHtml from src/splits.ts instead of defining local HTML escapers");
 });

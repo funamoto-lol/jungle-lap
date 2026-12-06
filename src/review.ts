@@ -12,7 +12,6 @@ import {
   clock as fullClock,
   dateTime,
   hourMinute,
-  escapeAttr,
   escapeHtml,
   ownSeek,
   splitTable,
@@ -74,7 +73,7 @@ function clock(seconds: number | null): string {
 // With a mark in the fight-start cell, the detected hit it replaced.
 function startNote(r: ReviewRow): string {
   return r.start_source === "mark" && r.detected_hit !== null
-    ? ` <span class="source" title="${escapeAttr(t("review.detectedHit.title"))}">${t("review.detectedHit", { time: clock(r.detected_hit) })}</span>`
+    ? ` <span class="source" title="${escapeHtml(t("review.detectedHit.title"))}">${t("review.detectedHit", { time: clock(r.detected_hit) })}</span>`
     : "";
 }
 
@@ -82,7 +81,7 @@ function rowAttrs(r: ReviewRow): string {
   const index = `data-index="${session.view?.rows.indexOf(r) ?? -1}"`;
   return r.seek === null
     ? index
-    : `${index} class="seekable" data-seek="${r.seek}" title="${escapeAttr(t("review.row.title"))}"`;
+    : `${index} class="seekable" data-seek="${r.seek}" title="${escapeHtml(t("review.row.title"))}"`;
 }
 
 // An own time in the table plays the recording a little before it, like a row.
@@ -141,7 +140,11 @@ function renderPlayhead() {
         ];
   items.push(t("keys.undo"), t("keys.skip2"), t("keys.playPause"));
   const html = items.join(t("sep.item"));
-  if (keys.innerHTML !== html) keys.innerHTML = html;
+  // Compare the generated strings, not innerHTML: the browser does not give back `'` as `&#39;`.
+  if (keys.dataset.key !== html) {
+    keys.innerHTML = html;
+    keys.dataset.key = html;
+  }
 }
 
 // A button that plays the moment the time was lost: the walk from a little
@@ -387,7 +390,7 @@ function renderTrials() {
   const html =
     `<option value="">${t("common.pickTrial")}</option>` +
     list.trials.map((trial) => option(trial, false)).join("") +
-    (list.open ? `<optgroup label="${escapeAttr(group)}">${option(list.open, otherRoute)}</optgroup>` : "");
+    (list.open ? `<optgroup label="${escapeHtml(group)}">${option(list.open, otherRoute)}</optgroup>` : "");
   const listed = listedTrials(list);
   if (html !== trialsHtml) {
     const selected = select.value;
