@@ -133,6 +133,6 @@ export function videoClock(seconds: number): string {
   const sign = seconds < 0 && tenths > 0 ? "-" : "";
   const h = Math.floor(tenths / 36000);
   const m = Math.floor((tenths - h * 36000) / 600);
-  const s = ((tenths - h * 36000 - m * 600) / 10).toFixed(1).padStart(4, "0");
+  const s = ((tenths - h * 36000 - m * 600) / 10).toFixed(1).padStart(4, "0"); // toFixed: video clock
   return h > 0 ? `${sign}${h}:${String(m).padStart(2, "0")}:${s}` : `${sign}${m}:${s}`;
 }

@@ -115,7 +115,7 @@ export function clock(seconds: number | null): string {
   // Round first so 119.96 reads 2:00.0, not 1:60.0 (which parses back as an error).
   const tenths = Math.round(seconds * 10);
   const m = Math.floor(tenths / 600);
-  const s = ((tenths - m * 600) / 10).toFixed(1).padStart(4, "0");
+  const s = ((tenths - m * 600) / 10).toFixed(1).padStart(4, "0"); // toFixed: game clock
   return `${m}:${s}`;
 }
 
