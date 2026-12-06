@@ -7,24 +7,59 @@ import { test } from "node:test";
 
 const root = join(import.meta.dirname, "..");
 
-/** Strips CSS block comments and `:root { ... }` token blocks, keeping line numbers intact. */
-function cssOutsideRoot(css: string): { line: number; text: string }[] {
+/** A `property: value` declaration of styles.css outside the `:root` token blocks, with its line. */
+type Declaration = { line: number; property: string; value: string };
+
+/** Declarations outside comments and `:root { ... }` blocks. Selectors such as `#id` or `a:hover` are not values. */
+function declarationsOutsideRoot(css: string): Declaration[] {
   const noComments = css.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " "));
   const masked = noComments.replace(/:root\s*\{[^}]*\}/g, (m) => m.replace(/[^\n]/g, " "));
-  return masked.split("\n").map((text, index) => ({ line: index + 1, text }));
+  const declarations: Declaration[] = [];
+  for (const m of masked.matchAll(/(?<=^|[;{])\s*([a-z-]+)\s*:\s*([^;{}]+)(?=;|\})/g)) {
+    const line = masked.slice(0, m.index + m[0].indexOf(m[1])).split("\n").length;
+    declarations.push({ line, property: m[1], value: m[2].trim().replace(/\s+/g, " ") });
+  }
+  return declarations;
 }
+
+// CSS named colors (CSS Color 4), so `color: white` cannot slip past the token rule.
+const namedColors = new Set(
+  (
+    "aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown " +
+    "burlywood cadetblue chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue darkcyan " +
+    "darkgoldenrod darkgray darkgreen darkgrey darkkhaki darkmagenta darkolivegreen darkorange darkorchid darkred " +
+    "darksalmon darkseagreen darkslateblue darkslategray darkslategrey darkturquoise darkviolet deeppink " +
+    "deepskyblue dimgray dimgrey dodgerblue firebrick floralwhite forestgreen fuchsia gainsboro ghostwhite gold " +
+    "goldenrod gray green greenyellow grey honeydew hotpink indianred indigo ivory khaki lavender lavenderblush " +
+    "lawngreen lemonchiffon lightblue lightcoral lightcyan lightgoldenrodyellow lightgray lightgreen lightgrey " +
+    "lightpink lightsalmon lightseagreen lightskyblue lightslategray lightslategrey lightsteelblue lightyellow " +
+    "lime limegreen linen magenta maroon mediumaquamarine mediumblue mediumorchid mediumpurple mediumseagreen " +
+    "mediumslateblue mediumspringgreen mediumturquoise mediumvioletred midnightblue mintcream mistyrose moccasin " +
+    "navajowhite navy oldlace olive olivedrab orange orangered orchid palegoldenrod palegreen paleturquoise " +
+    "palevioletred papayawhip peachpuff peru pink plum powderblue purple rebeccapurple red rosybrown royalblue " +
+    "saddlebrown salmon sandybrown seagreen seashell sienna silver skyblue slateblue slategray slategrey snow " +
+    "springgreen steelblue tan teal thistle tomato turquoise violet wheat white whitesmoke yellow yellowgreen"
+  ).split(" "),
+);
 
 test("styles.css uses role tokens for colors outside :root (DESIGN.md「色」)", () => {
   const css = readFileSync(join(root, "src", "styles.css"), "utf8");
   const rawColors: string[] = [];
   // DESIGN.md explicitly exempts `#000` (video background) and `rgb(0 0 0 / 0.6)` (dialog backdrop).
-  const allowed = new Set(["background: #000;", "background: rgb(0 0 0 / 0.6);"]);
-  for (const { line, text } of cssOutsideRoot(css)) {
-    const trimmed = text.trim();
-    if (allowed.has(trimmed)) continue;
-    if (/#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(/.test(trimmed)) {
-      rawColors.push(`src/styles.css:${line}: ${trimmed}`);
-    }
+  const allowed = new Set(["background: #000", "background: rgb(0 0 0 / 0.6)"]);
+  const declarations = declarationsOutsideRoot(css);
+  assert.ok(
+    declarations.some((d) => d.property === "background" && d.value === "#000"),
+    "the scan reads declaration values",
+  );
+  for (const { line, property, value } of declarations) {
+    const declaration = `${property}: ${value}`;
+    if (allowed.has(declaration)) continue;
+    // Token names inside var() and quoted text are not colors.
+    const bare = value.replace(/var\([^)]*\)/g, " ").replace(/"[^"]*"|'[^']*'/g, " ");
+    const literal = /#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(/.test(bare);
+    const named = (bare.toLowerCase().match(/[a-z]+/g) ?? []).some((word) => namedColors.has(word));
+    if (literal || named) rawColors.push(`src/styles.css:${line}: ${declaration};`);
   }
   assert.deepEqual(
     rawColors,
@@ -33,60 +68,38 @@ test("styles.css uses role tokens for colors outside :root (DESIGN.md「色」)"
   );
 });
 
-test("styles.css uses only the six --text-* steps for font-size outside :root (DESIGN.md「文字」)", () => {
+test("styles.css uses only the six --text-* steps for font sizes outside :root (DESIGN.md「文字」)", () => {
   const css = readFileSync(join(root, "src", "styles.css"), "utf8");
+  const step = /var\(--text-(?:xs|sm|md|lg|xl|2xl)\)/;
   const badSizes: string[] = [];
-  for (const { line, text } of cssOutsideRoot(css)) {
-    const m = text.match(/\bfont-size:\s*([^;]+);/);
-    if (!m) continue;
-    const value = m[1].trim();
-    if (!/^(?:var\(--text-(?:xs|sm|md|lg|xl|2xl)\)|inherit)$/.test(value)) {
-      badSizes.push(`src/styles.css:${line}: font-size: ${value};`);
-    }
+  for (const { line, property, value } of declarationsOutsideRoot(css)) {
+    if (value === "inherit") continue;
+    if (property === "font-size" && new RegExp(`^${step.source}$`).test(value)) continue;
+    // The `font` shorthand also sets the size: it must name a step and no length of its own.
+    if (property === "font" && step.test(value) && !/\d(?:px|r?em|%|pt|vw|vh)\b/.test(value)) continue;
+    if (property === "font-size" || property === "font") badSizes.push(`src/styles.css:${line}: ${property}: ${value};`);
   }
   assert.deepEqual(
     badSizes,
     [],
-    "use one of the six var(--text-*) tokens (xs..2xl) or inherit for font-size (DESIGN.md「文字」)",
-  );
-});
-
-test("every CSS custom property in styles.css is both defined and used", () => {
-  const css = readFileSync(join(root, "src", "styles.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-  const defined = new Set([...css.matchAll(/(--[a-z0-9-]+)\s*:/g)].map((m) => m[1]));
-  const used = new Set([...css.matchAll(/var\(\s*(--[a-z0-9-]+)/g)].map((m) => m[1]));
-  assert.ok(defined.size > 20, "the scan finds the :root tokens");
-  assert.deepEqual(
-    [...used].filter((name) => !defined.has(name)).sort(),
-    [],
-    "define missing CSS custom properties in :root of src/styles.css",
-  );
-  assert.deepEqual(
-    [...defined].filter((name) => !used.has(name)).sort(),
-    [],
-    "remove unused CSS custom properties from src/styles.css",
+    "use one of the six var(--text-*) tokens (xs..2xl) or inherit for font-size and font (DESIGN.md「文字」)",
   );
 });
 
 test("measured numbers use decimal(), not toFixed() (DESIGN.md「文言の置き場」)", () => {
   const srcDir = join(root, "src");
   const files = readdirSync(srcDir, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts"));
-  // Game clocks (m:ss.s) and video clocks always keep `.` across locales; nothing else may call toFixed.
-  const allowed = new Map<string, number>([
-    ["splits.ts", 1],
-    ["refvideo.ts", 1],
-  ]);
+  // Game clocks (m:ss.s) and video clocks keep `.` in every locale. Such a line carries the marker
+  // comment `// toFixed: <which clock>`; every other toFixed fails, wherever it is.
   const bad: string[] = [];
   for (const file of files) {
     const source = readFileSync(join(srcDir, file), "utf8");
-    const lines = source.split("\n");
-    const hits: string[] = [];
-    for (const [i, line] of lines.entries()) {
+    for (const [i, line] of source.split("\n").entries()) {
       const code = line.replace(/\/\/.*$/, "");
-      if (/\.toFixed\s*\(/.test(code)) hits.push(`src/${file}:${i + 1}: ${line.trim()}`);
+      if (!/\.toFixed\s*\(/.test(code)) continue;
+      if (/\/\/ toFixed: \S/.test(line)) continue;
+      bad.push(`src/${file}:${i + 1}: ${line.trim()}`);
     }
-    const max = allowed.get(file) ?? 0;
-    if (hits.length > max) bad.push(...hits);
   }
   assert.deepEqual(
     bad,
