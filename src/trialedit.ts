@@ -1,5 +1,5 @@
 import { t } from "./i18n/index.ts";
-import { type Camp, campLabel, escapeAttr, escapeHtml, routeName as shownName } from "./splits.ts";
+import { type Camp, campLabel, escapeHtml, routeName as shownName } from "./splits.ts";
 
 // Deleting a trial and moving it to another route, from the trial history.
 // Both ask first in a dialog: neither can be undone from the app.
@@ -73,7 +73,7 @@ function open(opts: Options, action: "delete" | "reroute", id: number) {
   } else {
     const select = $<HTMLSelectElement>("trial-dialog-route");
     select.innerHTML = trial.movable_to
-      .map((r) => `<option value="${escapeAttr(r)}">${escapeHtml(routeName(routes, r))}</option>`)
+      .map((r) => `<option value="${escapeHtml(r)}">${escapeHtml(routeName(routes, r))}</option>`)
       .join("");
     $("trial-dialog-note").textContent = t("trialDialog.rerouteNote");
     ok.textContent = t("trialDialog.rerouteOk");

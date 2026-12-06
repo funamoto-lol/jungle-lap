@@ -1,6 +1,6 @@
 // The stats section: per-camp personal best, mean and spread of the route's trials.
 import { decimal, t, type PlainKey } from "./i18n/index.ts";
-import { type Camp, campLabel, cellSeconds, clock, delta, duration, escapeAttr, tile, tileRow } from "./splits.ts";
+import { type Camp, campLabel, cellSeconds, clock, delta, duration, escapeHtml, tile, tileRow } from "./splits.ts";
 
 // Mirrors the Rust types in src-tauri/src/stats.rs.
 export type ChampionFilter = "all" | "unknown" | { is: string };
@@ -78,13 +78,13 @@ export function championOptions(
  */
 export function spread(s: Summary | null, unit = false): string {
   if (!s) return "";
-  if (s.sd === null) return `<span class="gap" title="${escapeAttr(t("stats.spread.one"))}">—</span>`;
+  if (s.sd === null) return `<span class="gap" title="${escapeHtml(t("stats.spread.one"))}">—</span>`;
   return t(unit ? "stats.spreadSeconds" : "stats.spread", { sd: decimal(s.sd) });
 }
 
 /** Mean ± spread of a part that only some trials have, with how many: "2.1 ±0.4（3 件）". */
 function partCell(s: Summary | null, of: number): string {
-  if (!s) return of ? `<span class="gap" title="${escapeAttr(t("stats.part.none"))}">—</span>` : "";
+  if (!s) return of ? `<span class="gap" title="${escapeHtml(t("stats.part.none"))}">—</span>` : "";
   const sd = s.sd === null ? "" : ` ±${decimal(s.sd)}`;
   return `${cellSeconds(s.mean)}${sd}<span class="count">${t("stats.count", { count: s.count })}</span>`;
 }
@@ -167,7 +167,7 @@ export function statsBody(stats: Stats, filter: StatsFilter): string {
       const count = kill?.count ?? 0;
       const most = i === stats.most_variable;
       // The camp is named in the line above the table; the row only gets a bar.
-      return `<tr${most ? ` data-most-variable title="${escapeAttr(t("stats.mostVariable"))}"` : ""}>
+      return `<tr${most ? ` data-most-variable title="${escapeHtml(t("stats.mostVariable"))}"` : ""}>
         <td class="camp">${campLabel(r.camp)}</td>
         <td>${count}</td>
         <td class="group-start">${kill ? clock(kill.best) : ""}</td>
@@ -183,7 +183,7 @@ export function statsBody(stats: Stats, filter: StatsFilter): string {
       </tr>`;
     })
     .join("");
-  const title = (key: PlainKey) => ` title="${escapeAttr(t(key))}"`;
+  const title = (key: PlainKey) => ` title="${escapeHtml(t(key))}"`;
   const refHead = (titleKey: PlainKey, label: PlainKey) => (hasRef ? `<th${title(titleKey)}>${t(label)}</th>` : "");
   return `${totalTiles(stats.rows, hasRef)}${variableLine(stats)}${countLine(stats, filter)}<div class="table-scroll"><table class="stats">
     <thead><tr>

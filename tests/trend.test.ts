@@ -191,7 +191,7 @@ test("the best's name clears the reference line just under the best point", () =
 test("champion names are escaped in the chart", () => {
   const svg = trendChart(trend({ trials: [trial(1, 130, { champion: `<b>"x"` })] }), 600);
   assert.doesNotMatch(svg, /<b>/);
-  assert.match(svg, /&#60;b&#62;&#34;x&#34;/);
+  assert.match(svg, /&lt;b&gt;&quot;x&quot;/);
 });
 
 test("segments put own values, the reference, then the deltas, with the reference delta as the main one", () => {
