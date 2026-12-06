@@ -192,29 +192,38 @@ test("every command routed through errorMessage() has an action.<cmd> translatio
   assert.deepEqual(missing, [], "add missing action.<command> entries to src/i18n/ja.ts and every language dictionary");
 });
 
+/**
+ * Keys the frontend builds at run time, as the static parts around one `${…}` of a
+ * template literal: `` `camp.${camp}` `` gives ["camp.", ""], `` `source.${s}.title` `` gives ["source.", ".title"].
+ * `action.<command>` is left out: those keys are checked exactly against the commands called.
+ */
+function templateKeyParts(src: string): [prefix: string, suffix: string][] {
+  const parts = new Map<string, [string, string]>();
+  for (const m of src.matchAll(/`([A-Za-z]\w*(?:\.\w+)*\.)\$\{[^`}]*\}((?:\.\w+)*)`/g)) {
+    if (m[1] !== "action.") parts.set(`${m[1]}|${m[2]}`, [m[1], m[2]]);
+  }
+  return [...parts.values()];
+}
+
 test("no unused keys remain in the dictionaries", () => {
   const html = readFileSync(join(root, "index.html"), "utf8");
   const src = frontendSources();
   const sent = new Set(backendKeys());
   const commands = new Set(errorBandCommands());
-  const dynamicKeys = new Set([
-    ...["blue", "gromp", "wolves", "raptors", "red", "krugs", "scuttle"].map((c) => `camp.${c}`),
-    ...["in_progress", "completed", "aborted"].map((s) => `trialStatus.${s}`),
-    ...["travel", "fight", "segment"].map((p) => `part.${p}`),
-    ...["red-6", "blue-6"].map((r) => `routeName.${r}`),
-    ...["travel", "fight"].map((p) => `loss.checks.${p}`),
-    ...["own_start", "ref_start", "leave", "previous_leave", "first"].map((g) => `gap.${g}`),
-    ...["mark", "hit", "manual"].flatMap((s) => [`source.${s}`, `source.${s}.title`]),
-    ...["history", "review"].map((w) => `trend.where.${w}`),
-    ...["travel", "fight", "segment"].map((p) => `review.watch.${p}`),
-    ...["kill", "start", "leave"].map((m) => `moment.${m}`),
-    "action.unknown",
-    ...[...commands].map((c) => `action.${c}`),
-    ...sent,
-  ]);
+  const templates = templateKeyParts(src);
+  const prefixes = templates.map(([prefix]) => prefix);
+  assert.ok(
+    prefixes.includes("camp.") && prefixes.includes("routeName."),
+    `the scan finds the template keys: ${prefixes.join(" ")}`,
+  );
+  const built = (key: string) =>
+    templates.some(
+      ([prefix, suffix]) => key.length > prefix.length + suffix.length && key.startsWith(prefix) && key.endsWith(suffix),
+    );
+  const exact = new Set(["action.unknown", ...[...commands].map((c) => `action.${c}`), ...sent]);
   const corpus = `${html}\n${src}`;
   const unused = keys.filter(
-    (key) => !dynamicKeys.has(key) && !corpus.includes(`"${key}"`) && !corpus.includes(`'${key}'`),
+    (key) => !exact.has(key) && !built(key) && !corpus.includes(`"${key}"`) && !corpus.includes(`'${key}'`),
   );
   assert.deepEqual(unused, [], "remove unused keys from src/i18n/ja.ts and every language dictionary");
 });

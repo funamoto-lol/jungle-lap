@@ -21,9 +21,12 @@ type MessagePlaceholders<M> = M extends string
     ? "count" | ExtractPlaceholders<O>
     : never;
 
-type KeyParamNames<K extends Key> = MessagePlaceholders<JaMessages[K]> | MessagePlaceholders<EnMessages[K]>;
-
+// ja.ts is the source of the keys and of their value names (the tests keep every language's names
+// the same). Only whether a text changes with `{count}` is read from en.ts too: Japanese writes
+// many counted texts as a plain string, English as a `Plural`.
 type IsPlural<K extends Key> = JaMessages[K] extends string ? (EnMessages[K] extends string ? false : true) : true;
+
+type KeyParamNames<K extends Key> = MessagePlaceholders<JaMessages[K]> | (IsPlural<K> extends true ? "count" : never);
 
 type ParamsFor<K extends Key> = {
   [P in KeyParamNames<K>]: P extends "count" ? (IsPlural<K> extends true ? number : string | number) : string | number;
