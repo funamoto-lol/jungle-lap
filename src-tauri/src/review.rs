@@ -341,6 +341,9 @@ pub struct RecordingView {
     id: String,
     video_path: PathBuf,
     started_at_ms: u64,
+    /// Still being made: the file has no index until it closes, so the
+    /// window waits for the recording to close before playing it.
+    live: bool,
 }
 
 /// When a recording ran, to show around a trial that has none.
@@ -603,6 +606,7 @@ fn with_trial(
             id: r.id.clone(),
             video_path: r.video.clone(),
             started_at_ms: r.started_at_ms,
+            live: app.recorder.making() == Some(r.id.as_str()),
         }),
         recordings_folder: recordings_dir(handle).as_deref().and_then(folder_name),
         trial_time: time,

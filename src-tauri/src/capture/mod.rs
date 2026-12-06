@@ -431,11 +431,16 @@ impl Recorder {
         self.changes.fetch_add(1, Ordering::AcqRel);
     }
 
+    /// Id of the recording being made, whose file cannot be played yet.
+    pub fn making(&self) -> Option<&str> {
+        self.active.as_ref().map(|a| a.id.as_str())
+    }
+
     pub fn status(&self, settings: &RecordSettings) -> RecordStatus {
         RecordStatus {
             enabled: settings.enabled,
             supported: platform::SUPPORTED,
-            recording: self.active.as_ref().map(|a| a.id.clone()),
+            recording: self.making().map(Into::into),
             error: self.error.clone(),
         }
     }
