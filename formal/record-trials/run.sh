@@ -123,7 +123,8 @@ screen() {
     sed -e "s/Mutation = \"none\"/Mutation = \"$mutation\"/" \
       -e "s/Windows = {\"main\", \"review\"}/Windows = {\"$part\"}/" >"$cfg"
   if $large; then
-    sed -i.bak -e 's/Trials = {1}/Trials = {1, 2}/' -e 's/Recs = {1}/Recs = {1, 2}/' "$cfg"
+    sed -i.bak -e 's/Trials = {1}/Trials = {1, 2}/' -e 's/Recs = {1}/Recs = {1, 2}/' \
+      -e 's/MaxUser = 1/MaxUser = 2/' -e 's/QuietRefresh = TRUE/QuietRefresh = FALSE/' "$cfg"
   fi
   printf 'SPECIFICATION Spec\nINVARIANTS %s\nCHECK_DEADLOCK FALSE\n' "$*" >>"$cfg"
   (cd "$work" && java -XX:+UseParallelGC -cp "$jar" tlc2.TLC -workers "$workers" \

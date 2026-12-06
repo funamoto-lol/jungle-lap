@@ -70,9 +70,9 @@ git diff --stat "$(git log --format=%H -1 --grep='(#20)$' origin/main)" -- src-t
 ## 流し方
 
 ```sh
-./formal/record-trials/run.sh            # 4 つの規則と画面のモデル（約 2 分）
-./formal/record-trials/run.sh --mutants  # 壊した版が落ちることも見る（約 3 分）
-./formal/record-trials/run.sh --large    # 画面のモデルを試行 2・録画 2・操作 2 で（手元で、長い）
+./formal/record-trials/run.sh            # 4 つの規則と画面のモデル（約 5 分）
+./formal/record-trials/run.sh --mutants  # 壊した版が落ちることも見る（約 11 分）
+./formal/record-trials/run.sh --large    # 画面のモデルを試行 2・録画 2・選択 2 で、「読み直す」をいつでも押す（手元で、1 時間を超える）
 ```
 
 画面のモデル（`ReviewScreen.tla`）が何を調べるかは `docs/state-matrix/recording-trial.md` の「モデルが守るもの」に書いた。

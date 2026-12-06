@@ -39,7 +39,9 @@ EXTENDS Integers, Sequences
 CONSTANTS
     Trials,     \* trial ids, e.g. 1..2
     Recs,       \* recording ids, e.g. 1..2
-    MaxUser,    \* bound: the user's choices and "読み直す" clicks
+    MaxUser,    \* bound: the user's choices
+    MaxRefresh, \* bound: "読み直す" clicks
+    QuietRefresh, \* TRUE: "読み直す" only while the review waits on nothing
     MaxFails,   \* bound: failed review_recorded calls (ownvideo.ts retries them)
     Windows,    \* the parts checked: {"main"}, {"review"} or both. They share only
                 \* the app and "読み直す"'s refreshRecorded(), so each is checked
@@ -89,7 +91,7 @@ VARIABLES
                 \* asked for another place since (choosing a trial, another file)
     \* ---- the user ----
     want,       \* ghost: the trial the user last chose, 0 = none
-    uLeft       \* user actions left
+    uLeft       \* user actions left: [choose, refresh]
 
 appVars == <<rec, trial, link, dirty>>
 mainVars == <<mStarted, recorded, mReqs, retry, fails>>
@@ -426,8 +428,8 @@ VideoSettles ==
 \* Choosing in the picker, "録画で見る", an own time or the trend: open(t).
 \* A trial the window still shows may already be deleted.
 Choose(t) ==
-    /\ uLeft > 0 /\ rStarted /\ trial[t] \in {"done", "deleted"}
-    /\ uLeft' = uLeft - 1 /\ want' = t
+    /\ uLeft.choose > 0 /\ rStarted /\ trial[t] \in {"done", "deleted"}
+    /\ uLeft' = [uLeft EXCEPT !.choose = @ - 1] /\ want' = t
     /\ CallOpen(oReqs, t, TRUE, FALSE, FALSE)
     \* The trial's start is asked for.
     /\ held' = FALSE
@@ -436,8 +438,11 @@ Choose(t) ==
 
 \* "読み直す" (ReviewSession.refresh).
 Refresh ==
-    /\ uLeft > 0 /\ rStarted
-    /\ uLeft' = uLeft - 1
+    /\ uLeft.refresh > 0 /\ rStarted
+    \* The small check clicks only while review.ts waits on nothing (the app
+    \* may still change after the click); --large clicks at any time.
+    /\ QuietRefresh => (tReqs = {} /\ oReqs = {} /\ qR = <<>> /\ vst # "loading")
+    /\ uLeft' = [uLeft EXCEPT !.refresh = @ - 1]
     /\ AskTrials(target, "refresh", FALSE)
     /\ UNCHANGED <<appVars, qM, qR, lM, lR, mainVars, rStarted, list, view, making,
                    reopening, target, oReqs, loaded, src, vst, pos, held, want>>
@@ -461,7 +466,7 @@ Init ==
     /\ rStarted = FALSE /\ list = {} /\ tReqs = {}
     /\ view = NoView /\ making = -1 /\ reopening = 0 /\ target = 0 /\ oReqs = {}
     /\ loaded = 0 /\ src = 0 /\ vst = "none" /\ pos = "start" /\ held = FALSE
-    /\ want = 0 /\ uLeft = MaxUser
+    /\ want = 0 /\ uLeft = [choose |-> MaxUser, refresh |-> MaxRefresh]
 
 \* What the window does on its own, and the app's notify: all fair.
 WindowStep ==
