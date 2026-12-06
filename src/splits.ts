@@ -185,7 +185,11 @@ export function delta(seconds: number | null): string {
   return `<span class="${cls}">${signed(seconds)}</span>`;
 }
 
-/** Escapes text for both HTML element content and quoted attributes (DOM-free). */
+/**
+ * Escapes text for both HTML element content and quoted attributes (DOM-free).
+ * This is the only HTML escape in src/: do not define another one
+ * (tests/splits.test.ts fails on another function named escape, escapeAttr or escapeHtml).
+ */
 export function escapeHtml(text: string): string {
   return text
     .replace(/&/g, "&amp;")

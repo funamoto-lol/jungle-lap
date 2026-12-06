@@ -140,7 +140,11 @@ function renderPlayhead() {
         ];
   items.push(t("keys.undo"), t("keys.skip2"), t("keys.playPause"));
   const html = items.join(t("sep.item"));
-  if (keys.innerHTML !== html) keys.innerHTML = html;
+  // Compare the generated strings, not innerHTML: the browser does not give back `'` as `&#39;`.
+  if (keys.dataset.key !== html) {
+    keys.innerHTML = html;
+    keys.dataset.key = html;
+  }
 }
 
 // A button that plays the moment the time was lost: the walk from a little

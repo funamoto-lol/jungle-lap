@@ -462,7 +462,12 @@ function renderStats(s: Snapshot) {
   $<HTMLInputElement>("stats-aborted").checked = filter.include_aborted;
   $("stats-body").innerHTML = statsBody(s.stats, filter);
   const names = s.stats.champions.map((n) => `<option value="${escapeHtml(n)}"></option>`).join("");
-  if ($("champion-names").innerHTML !== names) $("champion-names").innerHTML = names;
+  // Compare the generated strings, not innerHTML: the browser does not give back `'` as `&#39;`.
+  const championNames = $("champion-names");
+  if (championNames.dataset.key !== names) {
+    championNames.innerHTML = names;
+    championNames.dataset.key = names;
+  }
 }
 
 /** Whether the trend's trial table is unfolded; the table is rebuilt when the trend changes. */
