@@ -1,7 +1,7 @@
 // What the place of the current trial and the header's pills say, from the
 // snapshot (src/main.ts draws it). Kept apart from main.ts so the state ×
 // operation table in docs/state-matrix/onboarding.md can be tested cell by cell.
-import { t } from "./i18n/index.ts";
+import { hasKey, t, translate } from "./i18n/index.ts";
 import type { Status } from "./splits.ts";
 
 /** What of a trial decides whether it can become a reference. */
@@ -57,6 +57,28 @@ export function currentView(s: CurrentInput): CurrentView {
 /** The title of the game state pill: what turns 「ゲーム待ち」 into 「接続中」. */
 export function statusTitle(connected: boolean, otherMode: boolean): string {
   return connected || otherMode ? "" : t("status.waiting.title");
+}
+
+/**
+ * The name of a mode other than Practice Tool (`other_mode`, the Live Client
+ * Data API's `gameMode`) for the band: `gameMode.<value>`, else the value as it
+ * comes, so a mode Riot adds later still shows something.
+ */
+export function gameModeName(mode: string): string {
+  if (mode === "") return t("common.unknown");
+  const key = `gameMode.${mode}`;
+  return hasKey(key) ? translate(key) : mode;
+}
+
+/**
+ * The band under the header: the mode while not in Practice Tool, else
+ * tracking off while connected to Practice Tool, else nothing (out of a game,
+ * or once the game is left).
+ */
+export function modeNotice(connected: boolean, otherMode: string | null, recordTrials: boolean): { text: string; trialsOff: boolean } {
+  if (otherMode !== null) return { text: t("mode.other", { mode: gameModeName(otherMode) }), trialsOff: false };
+  if (connected && !recordTrials) return { text: t("mode.trialsOff"), trialsOff: true };
+  return { text: "", trialsOff: false };
 }
 
 /** Recording of the game window, as `RecordStatus` in src-tauri/src/capture/mod.rs. */

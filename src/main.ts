@@ -30,7 +30,7 @@ import { carryOverNotice } from "./carryover";
 import { HISTORY_PAGE, historyPager, lengthToShow } from "./historypage";
 import { STATE_CHANGED, type StateChanged, readsRecorded } from "./statechanged";
 import { saveThenReset } from "./form";
-import { type MakeReference, currentView, recordPill, statusTitle } from "./currentview";
+import { type MakeReference, currentView, modeNotice, recordPill, statusTitle } from "./currentview";
 import { type BackendMessage, type Field, errorMessage, errorParts, messageText } from "./errors";
 import { setLanguage, t, translatePage } from "./i18n";
 import { LANGUAGES, detectLanguage, findLanguage, resolveLanguage } from "./i18n/languages";
@@ -345,13 +345,10 @@ function render(s: Snapshot) {
   $("status").classList.toggle("other-mode", otherMode);
   $("status").classList.toggle("trials-off", practice && trialsOff);
   const notice = $("mode-notice");
-  notice.textContent = otherMode
-    ? t("mode.other", { mode: s.other_mode || t("common.unknown") })
-    : practice && trialsOff
-      ? t("mode.trialsOff")
-      : "";
-  notice.hidden = notice.textContent === "";
-  notice.classList.toggle("trials-off", !otherMode && practice && trialsOff);
+  const band = modeNotice(s.connected, s.other_mode, s.record_trials);
+  notice.textContent = band.text;
+  notice.hidden = band.text === "";
+  notice.classList.toggle("trials-off", band.trialsOff);
   $("clock").textContent = clock(s.trial_time);
   $<HTMLInputElement>("trials-enabled").checked = s.record_trials;
   renderRecording(s.recording, s.record_trials, s.awaiting_reset);

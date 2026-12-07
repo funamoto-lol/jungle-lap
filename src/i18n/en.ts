@@ -70,8 +70,17 @@ const messages = {
   "record.recording": "Recording",
   "record.failed": "Can't record",
   "record.awaiting": "Waiting for reset",
-  "record.awaiting.title": "Nothing is recorded until a run is tracked. Reset in Practice Tool and recording starts too",
+  "record.awaiting.title": "Nothing is recorded until a run is tracked. Reset the game in Practice Tool and recording starts too",
   "mode.other": "Not tracking: this is not Practice Tool ({mode}). Runs are tracked only in Practice Tool.",
+  "gameMode.CLASSIC": "Summoner’s Rift",
+  "gameMode.ARAM": "ARAM",
+  "gameMode.URF": "URF",
+  "gameMode.ONEFORALL": "One for All",
+  "gameMode.NEXUSBLITZ": "Nexus Blitz",
+  "gameMode.ULTBOOK": "Ultimate Spellbook",
+  "gameMode.SWIFTPLAY": "Swiftplay",
+  "gameMode.BRAWL": "Brawl",
+  "gameMode.TUTORIAL": "Tutorial",
   "mode.trialsOff":
     "Tracking off: connected to Practice Tool, but runs are not saved or recorded. To track, check ‘Track’ at the top (tracking starts at the next reset).",
   "language.label": "Language",
@@ -117,7 +126,7 @@ const messages = {
   "current.split": "Split now",
   "current.undo": "Undo last split",
   "current.paused.off": "Tracking off: runs are not saved or recorded.",
-  "current.paused.awaiting": "Reset the game time in Practice Tool and tracking starts from there. If you haven’t bought anything or killed a camp, buy one item before you reset. What runs now is not saved (a run cut off before this one was saved).",
+  "current.paused.awaiting": "Reset the game in Practice Tool and tracking starts from there. If you haven’t bought anything or killed a camp, buy one item before you reset. What runs now is not saved (a run cut off before this one was saved).",
   "current.noReference": "No reference, so no deltas yet. Make one from a completed run and the next run shows them.",
   "current.referenceNotSelected": "No reference chosen, so no deltas. Choose one under ‘Reference’ at the top.",
   "current.makeReference": "Use this run as the reference",
@@ -704,12 +713,12 @@ const messages = {
         <p>You can fix any value in its field. <b>Clear times</b> empties the kill, engage and video time fields (the URL stays, and <kbd>Z</kbd> undoes it). Save with <b>Save and select</b>, as with typed times.</p>
         <h4>The time base</h4>
         <p>
-          Times in the tables are measured from the run start (game start or the last time reset) as 0:00. Camps first spawn at 0:55 (Gromp at 1:07). The first camp's split is measured from that spawn.
+          Times in the tables are measured from the run start (game start or the last reset) as 0:00. Camps first spawn at 0:55 (Gromp at 1:07). The first camp's split is measured from that spawn.
         </p>`,
   "guide.record": `<h3>2. Tracking</h3>
         <ol>
           <li>Full clear along the route. Each kill fills the <b>Current run</b> table (kills are detected from how your gold goes up).</li>
-          <li>Reset the time in Practice Tool and the run ends and the next begins. Just reset and full clear, again and again, and runs pile up in <b>Past runs</b>. <b>Past runs</b> starts with the latest few; the buttons under it bring up older runs. Reopening the app or choosing another route at the top goes back to the latest few.</li>
+          <li>Reset the game in Practice Tool and the run ends and the next begins. Just reset and full clear, again and again, and runs pile up in <b>Past runs</b>. <b>Past runs</b> starts with the latest few; the buttons under it bring up older runs. Reopening the app or choosing another route at the top goes back to the latest few.</li>
         </ol>
         <ul>
           <li><strong>Completed</strong>: a run that killed every camp on the route.</li>
@@ -738,8 +747,8 @@ const messages = {
         </p>
         <ul>
           <li><strong>Turning it off mid-run</strong>: the run ends there as aborted, and recording stops.</li>
-          <li><strong>Turning it on mid-run</strong>: tracking and recording start at the next time reset, not right away. Until then <b>Current run</b> tells you to reset the time in Practice Tool, and the recording pill says <b>Waiting for reset</b>. If you haven't bought anything or killed a camp, buy one item before you reset (a reset that changes nothing may go unnoticed). The run that was going is not saved; one cut off before it was. Turned on before a game, it tracks from the game start.</li>
-          <li><strong>Choosing a route mid-run, or a dropped connection</strong>: if you choose another route after a camp is down, or the connection to the game drops and comes back in the same game, the run so far ends there and is kept, and tracking resumes at the next time reset. After a dropped connection, nothing is tracked until the app sees a reset. Opening the app in the middle of a game also waits for the next time reset. Saved runs are always timed from a reset. Before the first kill, choosing a route only changes the route of the run.</li>
+          <li><strong>Turning it on mid-run</strong>: tracking and recording start at the next reset, not right away. Until then <b>Current run</b> tells you to reset the game in Practice Tool, and the recording pill says <b>Waiting for reset</b>. If you haven't bought anything or killed a camp, buy one item before you reset (a reset that changes nothing may go unnoticed). The run that was going is not saved; one cut off before it was. Turned on before a game, it tracks from the game start.</li>
+          <li><strong>Choosing a route mid-run, or a dropped connection</strong>: if you choose another route after a camp is down, or the connection to the game drops and comes back in the same game, the run so far ends there and is kept, and tracking resumes at the next reset. After a dropped connection, nothing is tracked until the app sees a reset. Opening the app in the middle of a game also waits for the next reset. Saved runs are always timed from a reset. Before the first kill, choosing a route only changes the route of the run.</li>
         </ul>
         <h4>Pre-spawn kills left out</h4>
         <p>
