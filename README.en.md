@@ -44,6 +44,33 @@ MIT ([LICENSE](LICENSE)).
 
 Jungle Lap isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.
 
+## Code signing policy
+
+The installer is not signed yet.
+We are applying to SignPath Foundation for free code signing.
+Until it is approved, Windows shows the SmartScreen warning described under [Install](#install-windows).
+
+Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+
+### Roles and members
+
+Jungle Lap is developed by one person, funamoto.
+So funamoto (an owner of the GitHub organization [funamoto-lol](https://github.com/funamoto-lol)) holds all three roles.
+
+- Committers: funamoto, who may change the source without another person's review. funamoto's own changes also go through pull requests and reach main only after CI (checks and build) passes.
+- Reviewers: funamoto, who reviews every pull request from other people before it is merged.
+- Approvers: funamoto, who approves the signing request of each release by hand.
+
+Only the installer that GitHub Actions builds from this repository's source is signed.
+
+### Privacy
+
+This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
+
+- The app connects outside only when you play a reference's YouTube video (the `youtube-nocookie.com` embed and **Open in browser**). YouTube's privacy policy applies then.
+- Runs, recordings and diagnostics stay on your PC (see [Your data](#your-data)). The diagnostics zip leaves your PC only when you attach it to an issue yourself.
+- The project page (<https://jungle-lap.funamoto.lol/en/>) counts visits and clicks on the download links with [GoatCounter](https://www.goatcounter.com/). It uses no cookies and collects nothing that identifies you. The app itself counts and sends nothing about how you use it.
+
 ## Install (Windows)
 
 Requirements: 64-bit Windows 10 (1903 or later) or Windows 11, and the League of Legends Practice Tool.

@@ -45,6 +45,39 @@ MIT（[LICENSE](LICENSE)）。
 
 Jungle Lap isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.
 
+## Code signing policy
+
+コード署名の方針である。
+
+いまのインストーラには署名していない。
+SignPath Foundation の無料のコード署名に申し込み中である。
+通るまでは、下の「入れ方」のとおり SmartScreen の警告が出る。
+
+Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+
+（訳）コード署名は SignPath.io が無料で提供し、証明書は SignPath Foundation が発行する。
+
+### 役割とメンバー
+
+Jungle Lap は funamoto が一人で開発している。
+そのため、次の 3 つの役割はどれも funamoto（GitHub の組織 [funamoto-lol](https://github.com/funamoto-lol) の owner）が受け持つ。
+
+- 作る人（Committers）：funamoto。ほかの人のレビューなしでソースを変えられる。自分の変更も pull request にし、CI（検査とビルド）が通ってから main に入れる。
+- 見る人（Reviewers）：funamoto。ほかの人からの pull request は、funamoto が見てから入れる。
+- 承認する人（Approvers）：funamoto。リリースごとの署名の依頼を、funamoto が手で承認する。
+
+署名するのは、このリポジトリのソースから GitHub Actions で作ったインストーラだけである。
+
+### プライバシー
+
+This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
+
+（訳）このプログラムは、使う人か、入れて動かす人がはっきり求めない限り、ほかのネットワーク上のシステムに情報を送らない。
+
+- アプリが外につなぐのは、使う人がお手本の YouTube 動画を再生するとき（`youtube-nocookie.com` の埋め込みと「ブラウザで開く」）だけである。そのときは YouTube のプライバシーの方針が適用される。
+- 記録・録画・診断の記録は、その PC の中にだけ置く（上の「[データの扱い](#データの扱い)」）。診断情報の zip は、自分で Issue に添えるまで PC の外に出ない。
+- 紹介ページ（<https://jungle-lap.funamoto.lol/>）は、訪問数とダウンロードのリンクを押した回数を [GoatCounter](https://www.goatcounter.com/) で数えている。cookie は使わず、個人を特定する情報は集めない。アプリ自体は、使い方を数えたり送ったりしない。
+
 ## 入れ方（Windows）
 
 動く条件：64 ビットの Windows 10（1903 以降）か Windows 11 と、League of Legends の練習ツール。
