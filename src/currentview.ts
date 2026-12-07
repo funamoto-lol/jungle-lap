@@ -70,6 +70,17 @@ export function gameModeName(mode: string): string {
   return hasKey(key) ? translate(key) : mode;
 }
 
+/**
+ * The band under the header: the mode while not in Practice Tool, else
+ * tracking off while connected to Practice Tool, else nothing (out of a game,
+ * or once the game is left).
+ */
+export function modeNotice(connected: boolean, otherMode: string | null, recordTrials: boolean): { text: string; trialsOff: boolean } {
+  if (otherMode !== null) return { text: t("mode.other", { mode: gameModeName(otherMode) }), trialsOff: false };
+  if (connected && !recordTrials) return { text: t("mode.trialsOff"), trialsOff: true };
+  return { text: "", trialsOff: false };
+}
+
 /** Recording of the game window, as `RecordStatus` in src-tauri/src/capture/mod.rs. */
 export type RecordStatus = {
   enabled: boolean;

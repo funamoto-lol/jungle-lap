@@ -3,8 +3,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { type CurrentInput, type RecordStatus, type TrialFacts, currentView, gameModeName, recordPill, statusTitle } from "../src/currentview.ts";
+import { type CurrentInput, type RecordStatus, type TrialFacts, currentView, gameModeName, modeNotice, recordPill, statusTitle } from "../src/currentview.ts";
 import { setLanguage, t } from "../src/i18n/index.ts";
+import en from "../src/i18n/en.ts";
 import ja from "../src/i18n/ja.ts";
 
 /** First start: no data, trials on, out of a game. */
@@ -50,6 +51,44 @@ test("the Japanese texts name the reset button 「試合をリセット」, neve
   }
 });
 
+test("the band under the header: the mode, else tracking off in Practice Tool, else nothing once the game is left", () => {
+  setLanguage("ja");
+  // M and U: the mode wins over tracking off.
+  assert.deepEqual(modeNotice(true, "CLASSIC", true), {
+    text: "練習ツール以外のモード（サモナーズリフト）なので記録しない。記録するのは練習ツールのときだけ。",
+    trialsOff: false,
+  });
+  assert.equal(modeNotice(true, "CLASSIC", false).text, modeNotice(true, "CLASSIC", true).text);
+  assert.match(modeNotice(true, "CHERRY", true).text, /（CHERRY）/);
+  // G: tracking off in Practice Tool.
+  assert.deepEqual(modeNotice(true, null, false), {
+    text: "記録オフ：練習ツールに接続しているが、試行は保存せず、録画もしない。記録するときは上部の「記録」に印を付ける（次のリセットから記録する）。",
+    trialsOff: true,
+  });
+  // Leaving the game (other_mode back to null, not connected): no band, tracking on or off.
+  assert.deepEqual(modeNotice(false, null, true), { text: "", trialsOff: false });
+  assert.deepEqual(modeNotice(false, null, false), { text: "", trialsOff: false });
+  // P and R: no band.
+  assert.deepEqual(modeNotice(true, null, true), { text: "", trialsOff: false });
+  setLanguage("en");
+  try {
+    assert.match(modeNotice(true, "CLASSIC", true).text, /^Not tracking: this is not Practice Tool \(Summoner’s Rift\)\./);
+    assert.match(modeNotice(true, null, false).text, /^Tracking off:/);
+  } finally {
+    setLanguage("ja");
+  }
+});
+
+test("the English texts say the reset resets the game, not the time, and name no button", () => {
+  for (const [key, value] of Object.entries(en.messages)) {
+    assert.doesNotMatch(String(value), /time reset|reset the (game )?time/i, key);
+  }
+  for (const key of ["current.paused.awaiting", "record.awaiting.title", "guide.record"] as const) {
+    assert.match(String(en.messages[key]), /[Rr]eset the game in Practice Tool/, key);
+    assert.doesNotMatch(String(en.messages[key]), /‘Reset|"Reset/, key);
+  }
+});
+
 test("the band names a mode other than Practice Tool, or shows the value as it comes", () => {
   setLanguage("ja");
   assert.equal(gameModeName("CLASSIC"), "サモナーズリフト");
@@ -75,7 +114,7 @@ test("the reset comes first in English too, and a language switch rewrites it", 
     const view = currentView({ ...fresh, awaitingReset: true });
     assert.match(
       view.kind === "paused" ? view.text : "",
-      /^Reset the game time in Practice Tool and tracking starts from there\. If you haven’t bought anything or killed a camp, buy one item/,
+      /^Reset the game in Practice Tool and tracking starts from there\. If you haven’t bought anything or killed a camp, buy one item/,
     );
   } finally {
     setLanguage("ja");

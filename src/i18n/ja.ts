@@ -72,8 +72,12 @@ const messages = {
   "record.awaiting": "リセット待ち",
   "record.awaiting.title": "試行を記録するまで録画しない。練習ツールの「試合をリセット」を押すと、録画も始まる",
   "mode.other": "練習ツール以外のモード（{mode}）なので記録しない。記録するのは練習ツールのときだけ。",
-  // The Live Client Data API's `gameData.gameMode`, as listed in Riot's gameModes.json
-  // (https://static.developer.riotgames.com/docs/lol/gameModes.json). A mode not here is shown as it comes.
+  // The Live Client Data API's `gameData.gameMode`. Only values a primary source confirms go here:
+  // Riot's gameModes.json (https://static.developer.riotgames.com/docs/lol/gameModes.json), keeping the
+  // modes still played and dropping retired ones (ODIN, ASCENSION and other past events). Arena's value
+  // is not in it (nor in queues.json, which has no gameMode), so Arena shows its raw value until
+  // confirmed (DESIGN.md「状態の見せ方」). A mode not here is shown as it comes.
+  // Japanese names other than CLASSIC and TUTORIAL stay English until the Japanese client's names are checked.
   "gameMode.CLASSIC": "サモナーズリフト",
   "gameMode.ARAM": "ARAM",
   "gameMode.URF": "URF",
@@ -740,7 +744,7 @@ const messages = {
         </p>
         <ul>
           <li><strong>途中で外す</strong>：走っている試行はその時点で区切り、中断として残す。録画もそこで止める。</li>
-          <li><strong>途中で付ける</strong>：その時点からではなく、次のリセットから新しい試行として記録し、録画も始める。それまで「現在の試行」に「練習ツールの『試合をリセット』を押すと、そこから記録する」と出て、録画の札は「リセット待ち」になる。何も買わず、キャンプも倒していなければ、アイテムを 1 つ買ってから「試合をリセット」を押す（何も変わらないリセットは検知できないことがあるため）。いま走っている分は保存せず、その前に区切った試行は保存してある。ゲームに入る前に付けたときは、ゲームの始まりから記録する。</li>
+          <li><strong>途中で付ける</strong>：その時点からではなく、次のリセットから新しい試行として記録し、録画も始める。それまで「現在の試行」に「練習ツールの『試合をリセット』（Ctrl+Shift+P）を押すと、そこから記録する」と出て、録画の札は「リセット待ち」になる。何も買わず、キャンプも倒していなければ、アイテムを 1 つ買ってから「試合をリセット」を押す（何も変わらないリセットは検知できないことがあるため）。いま走っている分は保存せず、その前に区切った試行は保存してある。ゲームに入る前に付けたときは、ゲームの始まりから記録する。</li>
           <li><strong>途中でルートを選び直す・通信が途切れる</strong>：撃破のあとにルートを選び直したときや、ゲームとの通信が途切れて同じ試合に戻ったときは、それまでの試行はそこで区切って残し、次のリセットから記録する。切断のあとは、次のリセットを見るまで記録しない。試合の途中でアプリを開いたときも、次のリセットから記録する。保存する試行は、いつもリセットから数える。最初の撃破の前に選び直したときは、ルートだけが替わる。</li>
         </ul>
         <h4>湧く前の撃破の除外</h4>
