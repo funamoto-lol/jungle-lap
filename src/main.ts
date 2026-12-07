@@ -30,7 +30,7 @@ import { carryOverNotice } from "./carryover";
 import { HISTORY_PAGE, historyPager, lengthToShow } from "./historypage";
 import { STATE_CHANGED, type StateChanged, readsRecorded } from "./statechanged";
 import { saveThenReset } from "./form";
-import { type MakeReference, currentView, recordPill, statusTitle } from "./currentview";
+import { type MakeReference, currentView, gameModeName, recordPill, statusTitle } from "./currentview";
 import { type BackendMessage, type Field, errorMessage, errorParts, messageText } from "./errors";
 import { setLanguage, t, translatePage } from "./i18n";
 import { LANGUAGES, detectLanguage, findLanguage, resolveLanguage } from "./i18n/languages";
@@ -346,7 +346,7 @@ function render(s: Snapshot) {
   $("status").classList.toggle("trials-off", practice && trialsOff);
   const notice = $("mode-notice");
   notice.textContent = otherMode
-    ? t("mode.other", { mode: s.other_mode || t("common.unknown") })
+    ? t("mode.other", { mode: gameModeName(s.other_mode ?? "") })
     : practice && trialsOff
       ? t("mode.trialsOff")
       : "";
