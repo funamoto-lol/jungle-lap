@@ -40,7 +40,7 @@
     "publisher": "funamoto",
     "windows": {
       "nsis": {
-        "languages": ["Japanese"],
+        "languages": ["English", "Japanese"],
         "installerHooks": "./windows/installer-hooks.nsh"
       }
     },

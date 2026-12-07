@@ -228,6 +228,12 @@ header label {
   color: var(--status-error);
 }
 
+/* Waiting for a reset: nothing is wrong and nothing is recorded, so a quiet
+   dashed outline in the muted text colour, like the dashed current trial. */
+.record-status.awaiting {
+  border: 1px dashed var(--border-strong);
+}
+
 .record-reason {
   color: var(--text-muted);
   font-size: var(--text-sm);
@@ -436,6 +442,11 @@ main > section {
 
 .first-run p {
   margin: 0;
+}
+
+/* Why the table shows no deltas, one line above it. */
+.no-reference {
+  margin-bottom: 8px;
 }
 
 main > section#review.wide {
