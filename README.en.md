@@ -69,17 +69,20 @@ This program will not transfer any information to other networked systems unless
 
 - The app connects outside only when you play a reference's YouTube video (the `youtube-nocookie.com` embed and **Open in browser**). YouTube's privacy policy applies then.
 - Runs, recordings and diagnostics stay on your PC (see [Your data](#your-data)). The diagnostics zip leaves your PC only when you attach it to an issue yourself.
-- The project page (<https://jungle-lap.funamoto.lol/en/>) counts visits and clicks on the download links with [GoatCounter](https://www.goatcounter.com/). It uses no cookies and collects nothing that identifies you. The app itself counts and sends nothing about how you use it.
+- The project page (<https://jungle-lap.funamoto.lol/en/>) counts visits and clicks on the tester sign-up links with [GoatCounter](https://www.goatcounter.com/). It uses no cookies and collects nothing that identifies you. The app itself counts and sends nothing about how you use it.
 
 ## Install (Windows)
 
 Requirements: 64-bit Windows 10 (1903 or later) or Windows 11, and the League of Legends Practice Tool.
 
-1. Download [the latest installer](https://funamoto.lol/jungle-lap/download) (`Jungle.Lap_x64-setup.exe`). Other versions are on [Releases](https://github.com/funamoto-lol/jungle-lap/releases); `Jungle.Lap_<version>_x64-setup.exe` there is the same file with the version in its name.
-2. Run the file. The installer is not signed, so Windows shows **Windows protected your PC** (Microsoft Defender SmartScreen).
-3. Click **More info**, then **Run anyway**.
-4. Follow the installer. It needs no administrator rights and installs for your user only.
-5. Start Jungle Lap from the Start menu and, with the app open, enter a Practice Tool game. If you were in the game already, reset the time once (if you haven't bought anything or killed a camp, buy one item first).
+Jungle Lap is currently under review by Riot Games. Until the review is done, it's only available to testers. Sign up and you'll get a download link within 24 hours. Windows only.
+
+1. [Sign up as a tester](https://forms.gle/9aNm7yB9KHEi4wL18).
+2. Download the installer (`Jungle.Lap_x64-setup.exe`) from the link you receive.
+3. Run the file. The installer is not signed, so Windows shows **Windows protected your PC** (Microsoft Defender SmartScreen).
+4. Click **More info**, then **Run anyway**.
+5. Follow the installer. It needs no administrator rights and installs for your user only.
+6. Start Jungle Lap from the Start menu and, with the app open, enter a Practice Tool game. If you were in the game already, reset the time once (if you haven't bought anything or killed a camp, buy one item first).
 
 - To update, install the new setup.exe the same way (there is no auto-update yet). Your data stays (from 0.2.0, see [Where your data moved](#where-your-data-moved)). If the installer removes the old version first and its uninstaller appears, leave **Delete the application data** unticked: ticking it deletes the data before it is carried over.
 - To remove it, uninstall Jungle Lap from Windows **Settings → Apps → Installed apps**. If the uninstaller offers **Delete the application data** and you tick it, your runs and routes (`%APPDATA%\Jungle Lap\`) go too. Recordings (`Jungle Lap` in Videos) stay.
