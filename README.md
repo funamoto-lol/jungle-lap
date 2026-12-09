@@ -76,17 +76,20 @@ This program will not transfer any information to other networked systems unless
 
 - アプリが外につなぐのは、使う人がお手本の YouTube 動画を再生するとき（`youtube-nocookie.com` の埋め込みと「ブラウザで開く」）だけである。そのときは YouTube のプライバシーの方針が適用される。
 - 記録・録画・診断の記録は、その PC の中にだけ置く（上の「[データの扱い](#データの扱い)」）。診断情報の zip は、自分で Issue に添えるまで PC の外に出ない。
-- 紹介ページ（<https://jungle-lap.funamoto.lol/>）は、訪問数とダウンロードのリンクを押した回数を [GoatCounter](https://www.goatcounter.com/) で数えている。cookie は使わず、個人を特定する情報は集めない。アプリ自体は、使い方を数えたり送ったりしない。
+- 紹介ページ（<https://jungle-lap.funamoto.lol/>）は、訪問数と、テスターの申し込みのリンクを押した回数を [GoatCounter](https://www.goatcounter.com/) で数えている。cookie は使わず、個人を特定する情報は集めない。アプリ自体は、使い方を数えたり送ったりしない。
 
 ## 入れ方（Windows）
 
 動く条件：64 ビットの Windows 10（1903 以降）か Windows 11 と、League of Legends の練習ツール。
 
-1. [最新版のインストーラ](https://funamoto.lol/jungle-lap/download)（`Jungle.Lap_x64-setup.exe`）を落とす。ほかの版は [Releases](https://github.com/funamoto-lol/jungle-lap/releases) にあり、名前に版が入った `Jungle.Lap_<版>_x64-setup.exe` も同じ中身である。
-2. 落としたファイルを実行する。インストーラに署名をしていないので、「Windows によって PC が保護されました」（Microsoft Defender SmartScreen）が出る。
-3. 「詳細情報」を押し、出てきた「実行」を押す。
-4. インストーラの指示どおりに進める。管理者権限は要らず、自分のユーザーにだけ入る。
-5. スタートメニューの「Jungle Lap」から起動し、アプリを開いたまま練習ツールで試合に入る。先に試合に入っていたら、練習ツールの「試合をリセット」（Ctrl+Shift+P）を 1 回押す（何も買わず、キャンプも倒していなければ、アイテムを 1 つ買ってから）。
+Jungle Lap はいま、Riot Games のアプリ審査中である。審査が終わるまでは、テスターにだけ渡している。申し込みから 24 時間以内に、ダウンロードの案内を送る。Windows 専用である。
+
+1. [テスターとして申し込む](https://forms.gle/9aNm7yB9KHEi4wL18)。
+2. 届いた案内のリンクから、インストーラ（`Jungle.Lap_x64-setup.exe`）を落とす。
+3. 落としたファイルを実行する。インストーラに署名をしていないので、「Windows によって PC が保護されました」（Microsoft Defender SmartScreen）が出る。
+4. 「詳細情報」を押し、出てきた「実行」を押す。
+5. インストーラの指示どおりに進める。管理者権限は要らず、自分のユーザーにだけ入る。
+6. スタートメニューの「Jungle Lap」から起動し、アプリを開いたまま練習ツールで試合に入る。先に試合に入っていたら、練習ツールの「試合をリセット」（Ctrl+Shift+P）を 1 回押す（何も買わず、キャンプも倒していなければ、アイテムを 1 つ買ってから）。
 
 - 新しい版は、新しい setup.exe を同じ手順で入れ直す（自動更新はまだない）。記録したデータは残る（0.2.0 からは下の「[データの場所の引き継ぎ](#データの場所の引き継ぎ)」）。インストーラが「入れ直す前に古い版を消す」ときに古い版のアンインストーラが出たら、「アプリデータを削除」にはチェックしない（チェックすると引き継ぐ前のデータが消える）。
 - 消すときは、Windows の「設定 → アプリ → インストールされているアプリ」から Jungle Lap をアンインストールする。アンインストーラに「アプリデータを削除」が出てチェックした場合は、記録したデータ（`%APPDATA%\Jungle Lap\`）も消える。録画（ビデオフォルダの `Jungle Lap`）は消えない。
@@ -126,7 +129,7 @@ Jungle Lap を一度起動してから Jungle Clear を使っても、その記�
 
 1. `tauri.conf.json`・`Cargo.toml`・`Cargo.lock`・`package.json` の `version` をそろえて上げ、Release の説明（日本語、次に英語）を `.github/release-notes/<版>.md` に書いて、main に入れる。
 2. `jungle-lap-v<版>`（例 `jungle-lap-v0.2.0`）の tag を打って push する。
-3. `CI` ワークフローが検査とビルドのあと、setup.exe と `.github/release-notes/<版>.md` の説明を付けた draft の GitHub Release「Jungle Lap <版>」を作る。tag と `tauri.conf.json` の版が違うときと、その版の説明のファイルがないときは失敗する。setup.exe は、版の入った `Jungle.Lap_<版>_x64-setup.exe` と、版のない `Jungle.Lap_x64-setup.exe` の 2 つの名前で付ける。紹介ページのダウンロードボタンは `releases/latest/download/Jungle.Lap_x64-setup.exe` を指すので、公開した最新の Release に版のない名前がないとボタンが 404 になる。
+3. `CI` ワークフローが検査とビルドのあと、setup.exe と `.github/release-notes/<版>.md` の説明を付けた draft の GitHub Release「Jungle Lap <版>」を作る。tag と `tauri.conf.json` の版が違うときと、その版の説明のファイルがないときは失敗する。setup.exe は、版の入った `Jungle.Lap_<版>_x64-setup.exe` と、版のない `Jungle.Lap_x64-setup.exe` の 2 つの名前で付ける。紹介ページはテスターの申し込みフォームだけを案内し、setup.exe へは直接リンクしない。`https://funamoto.lol/jungle-lap/download` の転送は残しており、その転送先の `releases/latest/download/Jungle.Lap_x64-setup.exe` は版のない名前を指すので、公開した最新の Release に版のない名前がないと転送先が 404 になる。
 4. Release の説明を確かめて公開する。
 
 ### 紹介ページ（オーナー向け）
