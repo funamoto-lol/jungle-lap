@@ -47,11 +47,12 @@
             <li>好きな YouTube のフルクリア動画をお手本にできる</li>
           </ul>
           <div class="actions">
-            <a class="button primary" href="https://funamoto.lol/jungle-lap/download" data-goatcounter-click="download-ja-hero">最新版をダウンロード（Windows）</a>
+            <a class="button primary" href="https://forms.gle/9aNm7yB9KHEi4wL18" target="_blank" rel="noopener" data-goatcounter-click="tester-ja-hero">テスターとして使ってみる</a>
             <a href="#install">入れ方と動く条件</a>
           </div>
+          <p class="hint">Jungle Lapはいま、Riot Gamesのアプリ審査中です。審査が終わるまでは、テスターの方にだけお渡ししています。申し込みから24時間以内に、ダウンロードの案内をお送りします。Windows専用です。</p>
           <p class="assure">ゲームのメモリは読まず、ゲームの数値はゲームが公開している API（Live Client Data API）からだけ読みます。練習ツールでだけ動き、ゲームには書き込まず、入力の自動化も試合中の指示もしません。記録と録画はその PC の中にだけ置き、外へは送りません。<a href="#privacy">しないことの詳細</a></p>
-          <p class="hint">無料で、ソースコードは MIT ライセンスで公開しています。ボタンを押すとインストーラ <code>Jungle.Lap_x64-setup.exe</code> をダウンロードします。Windows の PC で開いてください。署名がないので Windows の警告が出ます。「詳細情報」→「実行」で進めます。ほかの版と変更点は <a href="https://github.com/funamoto-lol/jungle-lap/releases">GitHub の Releases</a> にあります。</p>
+          <p class="hint">無料で、ソースコードは MIT ライセンスで公開しています。</p>
         </div>
       </section>
 
@@ -131,7 +132,8 @@
         </ul>
         <h3>手順</h3>
         <ol>
-          <li><a href="https://funamoto.lol/jungle-lap/download" data-goatcounter-click="download-ja-steps">最新版のインストーラ</a>（<code>Jungle.Lap_x64-setup.exe</code>）をダウンロードします。</li>
+          <li><a href="https://forms.gle/9aNm7yB9KHEi4wL18" target="_blank" rel="noopener" data-goatcounter-click="tester-ja-steps">テスターとして申し込みます</a>。24 時間以内にダウンロードの案内が届きます。</li>
+          <li>案内のリンクから、インストーラ（<code>Jungle.Lap_x64-setup.exe</code>）をダウンロードします。</li>
           <li>ブラウザが「一般的にダウンロードされていません」と止めたら、「…」から「保存」を選び、「保持する」を押します。</li>
           <li>ダウンロードしたファイルを実行します。</li>
           <li>「Windows によって PC が保護されました」（Microsoft Defender SmartScreen）が出たら、「詳細情報」を押し、出てきた「実行」を押します。</li>
@@ -177,7 +179,7 @@
           <li>不具合を調べるため、ゲームから読んだ数値と、試行をいつ、なぜ始めて終えたかを、データフォルダ（<code>%APPDATA%\Jungle Lap</code>）の diagnostics に日ごとに残します（合計 20 MB まで）。これも外へは送りません。</li>
           <li>ページの一番下の「診断情報を書き出す」を押したときだけ、直近 7 日の計測の記録、アプリと OS と WebView の版、時差、設定、保存した試行・ルート・お手本の件数と直近 20 件の試行の時刻を 1 つの zip にして、自分の PC に保存します。サモナー名、Riot ID、チャンピオン名、ルートとお手本の名前、録画は入りません。Issue に添えるかどうかは自分で決めてください。</li>
           <li>サーバーもアカウントもなく、計測したデータを送る仕組みもありません。アプリが外につなぐのは、お手本の YouTube 動画を再生するとき（埋め込みと「ブラウザで開く」）だけです。</li>
-          <li>この紹介ページは、訪問数とダウンロードのリンクを押した回数を <a href="https://www.goatcounter.com/">GoatCounter</a> で数えています。cookie は使わず、個人を特定する情報は集めません。アプリ自体は、使い方を数えたり送ったりしません。</li>
+          <li>この紹介ページは、訪問数と、テスターの申し込みのリンクを押した回数を <a href="https://www.goatcounter.com/">GoatCounter</a> で数えています。cookie は使わず、個人を特定する情報は集めません。アプリ自体は、使い方を数えたり送ったりしません。</li>
         </ul>
         <h3>ほかの練習は記録しない</h3>
         <p>コンボやガンクの動きなど、フルクリア以外の練習では「記録」を外します。外しているあいだは試行を保存せず、録画もしません。</p>
@@ -258,7 +260,7 @@
       }
     </script>
     <!-- GoatCounter counts visits, and clicks on elements with
-         data-goatcounter-click (the download links). A ?ref= or utm_source
+         data-goatcounter-click (the tester sign-up links). A ?ref= or utm_source
          in the URL becomes the visit's source and is dropped from its path.
          It counts nothing on localhost unless allow_local is set. -->
     <script data-goatcounter="https://funamoto-lol.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>

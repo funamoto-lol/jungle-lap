@@ -229,7 +229,7 @@ li + li {
   font-weight: 600;
 }
 
-/* The short "what it does not do" next to the download; details are below. */
+/* The short "what it does not do" next to the sign-up button; details are below. */
 .assure {
   padding: 8px 12px;
   border-left: 4px solid var(--border-strong);
