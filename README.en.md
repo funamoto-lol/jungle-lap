@@ -13,7 +13,7 @@ In ranked, normal and every other mode it records nothing (no screen recording e
 
 The app shows Japanese or English. It follows your Windows language (English unless it is Japanese), and you can switch it under **Language** at the bottom of the window.
 
-This README covers what players need. The developer notes (how detection works, the data file, the recording format, the build) are in the Japanese [README.md](README.md), and the UI guidelines are in [DESIGN.md](DESIGN.md).
+This README covers what players need. The developer notes (how detection works, the data file, the recording format, the build) are in Japanese under [docs/](docs/development.md), and the UI guidelines are in [DESIGN.md](DESIGN.md).
 
 ## Your data
 
