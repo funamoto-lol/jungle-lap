@@ -90,12 +90,8 @@ Jungle Lap is currently under review by Riot Games. Until the review is done, it
 
 ### Where your data moved
 
-From 0.3.0 the app keeps its data in `%APPDATA%\Jungle Lap\`. Up to 0.2.0 the folder was named after the app's identifier.
-On a start with no `%APPDATA%\Jungle Lap\store.json`, it looks at these old folders in order and copies everything in the first one that has a `store.json` (folders such as `diagnostics\` too):
-
-1. `%APPDATA%\dev.kumewata.junglelap\` (Jungle Lap up to 0.2.0)
-2. `%APPDATA%\dev.kumewata.jungleclear\` (Jungle Clear, the old name)
-
+From 0.3.0 the app keeps its data in `%APPDATA%\Jungle Lap\`. Up to 0.2.0 (including Jungle Clear, the old name) the folder was named after the app's identifier.
+On a start with no `%APPDATA%\Jungle Lap\store.json`, it copies everything in the old folder (folders such as `diagnostics\` too).
 The old folder is left as it is. Runs you track in an old version after 0.3.0's first start are not copied.
 If the copy fails (no free disk space, another app holding a file open), the app uses the old folder as it is for that run and says so in a band at the top. The next start tries again.
 Ticking **Delete the application data** when you uninstall Jungle Lap removes the 0.2.0 folder too; you may also delete it yourself.
@@ -104,7 +100,7 @@ Only the tables' **Show details** isn't carried over, as it lives in the WebView
 ### Moving from Jungle Clear (the old name)
 
 Jungle Lap installs as a separate app and does not replace Jungle Clear.
-On its first start, if it has no data of its own, it copies the data from Jungle Clear's folder (`%APPDATA%\dev.kumewata.jungleclear\`, see above) and renames the recordings folder `Jungle Clear` to `Jungle Lap`. The old data folder is left as it is.
+On its first start, if it has no data of its own, it copies the data from Jungle Clear's folder (see above) and renames the recordings folder `Jungle Clear` to `Jungle Lap`. The old data folder is left as it is.
 Check that your routes, references, runs and recordings are there, then uninstall Jungle Clear (leave **Delete the application data** unticked).
 Runs you track in Jungle Clear after Jungle Lap's first start are not copied.
 

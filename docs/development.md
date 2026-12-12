@@ -12,7 +12,7 @@ README から移した、開発する人向けの情報である。
 - [リリースと紹介ページ](release.md)
 - [判定のしくみ](detection.md)
 - [診断の記録の形](diagnostics.md)
-- [試行と録画の結び方](recording.md)
+- [録画と試行のしくみ](recording.md)
 
 ## しくみ
 
