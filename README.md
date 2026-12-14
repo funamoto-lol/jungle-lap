@@ -1,3 +1,5 @@
+<!-- The heading outline and https links above 「## ステップ」 stay aligned with README.en.md. tests/bilingual.test.ts fails when one language changes alone. -->
+
 # Jungle Lap
 
 [![CI](https://github.com/funamoto-lol/jungle-lap/actions/workflows/ci.yml/badge.svg)](https://github.com/funamoto-lol/jungle-lap/actions/workflows/ci.yml)
