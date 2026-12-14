@@ -1,3 +1,5 @@
+<!-- Relative links in README.md, README.en.md, and docs/, and GitHub blob anchors in the site and release notes, are checked by tests/doclinks.test.ts. -->
+
 # 開発
 
 README から移した、開発する人向けの情報である。
