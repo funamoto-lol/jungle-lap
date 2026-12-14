@@ -1,9 +1,11 @@
 // Run with `pnpm test` (Node's test runner strips the types).
-// Mechanically checkable rules from DESIGN.md (「色」「文字」「文言の置き場」).
+// Mechanically checkable rules from DESIGN.md (「色」「文字」「文言」).
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+
+import ja from "../src/i18n/ja.ts";
 
 const root = join(import.meta.dirname, "..");
 
@@ -140,4 +142,74 @@ test("index.html keeps user-facing text in src/i18n/ rather than hardcoding word
     [],
     "move hardcoded attribute text in index.html into src/i18n/ with data-i18n-* (DESIGN.md「文言の置き場」)",
   );
+});
+
+/** 敬体. ません is the polite negative; ます alone does not cover it. */
+const POLITE = /です|ます|ません|ください/;
+
+/**
+ * Keys that speak to the user (an error, a confirmation, a lock, the diagnostics
+ * dialog, a validation while typing). Everything else stays on screen and is 常体.
+ * A new always-on key is checked without being added here.
+ */
+function speaksToUser(key: string): boolean {
+  if (/^(?:error|action|diagnostics|route\.lock|route\.dialog|trialDialog|reference\.dialog|reference\.delete|refVideo\.error)\./.test(key)) {
+    return true;
+  }
+  return (
+    key === "review.videoFailed" ||
+    key === "capture.nothingToUndo" ||
+    key === "capture.badUrl" ||
+    key === "capture.playerError" ||
+    key === "capture.syncFirst" ||
+    key === "capture.beforeZero" ||
+    key === "capture.allKills" ||
+    key === "capture.noStartSlot"
+  );
+}
+
+function messageTexts(message: unknown): string[] {
+  if (typeof message === "string") return [message];
+  if (message && typeof message === "object") return Object.values(message).flatMap(messageTexts);
+  return [];
+}
+
+/** Keys whose Japanese is 敬体 even though the key stays on screen. */
+export function plainStyleViolations(messages: Record<string, unknown>): string[] {
+  const violations: string[] = [];
+  for (const [key, message] of Object.entries(messages)) {
+    if (speaksToUser(key)) continue;
+    for (const text of messageTexts(message)) {
+      // The guide quotes a dialog label in 「」. The quote may be 敬体; the guide around it is 常体.
+      const visible = key.startsWith("guide.") ? text.replace(/「[^」]*」/g, "") : text;
+      if (POLITE.test(visible)) {
+        violations.push(
+          `${key}: 敬体（です・ます・ません・ください）は画面に常に出る文には書かない。常体に直す。利用者への呼びかけなら tests/design.test.ts の speaksToUser にこのキーを足す（error.*、action.*、*.dialog.*、trialDialog.*、route.lock.*、diagnostics.*、reference.delete.*、refVideo.error.* は接頭辞で入っている。DESIGN.md「文言」）。`,
+        );
+        break;
+      }
+    }
+  }
+  return violations;
+}
+
+test("Japanese strings that stay on screen are plain, not polite (DESIGN.md「文言」)", () => {
+  const messages = ja.messages as Record<string, unknown>;
+  assert.equal(speaksToUser("error.trialNotFound"), true);
+  assert.equal(speaksToUser("mode.other"), false);
+  assert.deepEqual(plainStyleViolations(messages), []);
+});
+
+test("the polite bands #47 rewrote fail this check, as they stood before that fix", () => {
+  // src/i18n/ja.ts at b81000e (the commit #47 merged onto), mode.other and mode.trialsOff.
+  const before = {
+    "mode.other": "練習ツール以外のモード（{mode}）なので記録していません。記録は練習ツールのときだけ行います。",
+    "mode.trialsOff":
+      "記録オフ：練習ツールに接続していますが、試行を保存せず、録画もしません。記録するときは上部の「記録」に印を付けてください（次のリセットから記録します）。",
+  };
+  const violations = plainStyleViolations(before);
+  assert.ok(violations.some((v) => v.startsWith("mode.other:")), violations.join("\n"));
+  assert.ok(violations.some((v) => v.startsWith("mode.trialsOff:")), violations.join("\n"));
+  // An error is allowed to be polite. The check must not flag it.
+  assert.deepEqual(plainStyleViolations({ "error.trialNotFound": "試行が見つかりません" }), []);
 });
